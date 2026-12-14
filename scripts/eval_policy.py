@@ -12,6 +12,8 @@ knobs, so MuJoCo and Isaac Sim evaluate the same scene, seeds and task.
 `replay` re-runs recorded actions through the sim. If replay succeeds but your
 VLA does not, the problem is the model. If replay itself fails, the problem is
 your action space, units, or control rate — check that before blaming training.
+Replay needs hold steps (`--replay-hold-steps`) so the success rule's 10-step hold can
+finish after the last recorded action.
 
 A policy from your own module is named with `--policy` (or in the manifest)
 and needs that module in the manifest's `plugins:` list.
@@ -84,6 +86,11 @@ def _policy_metrics(policy: Any, violation: str | None) -> dict[str, Any]:
     if violation and "failure_reason" in metrics:
         metrics["failure_reason"] = violation
     return metrics
+
+
+def _hold_last_action(actions: np.ndarray, steps: int) -> np.ndarray:
+    """`actions` followed by `steps` copies of its last row (replay's hold steps)."""
+    return np.concatenate([actions, np.repeat(actions[-1:], steps, axis=0)])
 
 
 def _parse_seed_list(text: str) -> list[int]:
@@ -184,6 +191,14 @@ def main() -> int:
     )
     ap.add_argument("--dataset", type=Path, help="required for --policy replay")
     ap.add_argument(
+        "--replay-hold-steps",
+        type=int,
+        default=0,
+        metavar="N",
+        help="with --policy replay: after the recorded actions, run N more steps "
+        "holding the last action (default 0: stop when the actions run out)",
+    )
+    ap.add_argument(
         "--save-dataset",
         type=Path,
         metavar="DIR",
@@ -241,6 +256,10 @@ def main() -> int:
         ap.error("--lighting-scale must be positive")
     if args.clutter_count < 0:
         ap.error("--clutter-count must be non-negative")
+    if args.replay_hold_steps < 0:
+        ap.error("--replay-hold-steps must be non-negative")
+    if args.replay_hold_steps and args.policy != "replay":
+        ap.error("--replay-hold-steps needs --policy replay")
     if args.policy == "replay":
         if not args.dataset:
             ap.error("--policy replay needs --dataset")
@@ -369,7 +388,11 @@ def main() -> int:
             entry = replay_episodes[(args.seed + ep) % len(replay_episodes)]
             data = load_episode(args.dataset / entry["file"])
             seed = entry.get("seed", episode_seeds[ep])
-            runtime.policy = create_policy("replay", env=env, actions=data["action"])
+            runtime.policy = create_policy(
+                "replay",
+                env=env,
+                actions=_hold_last_action(data["action"], args.replay_hold_steps),
+            )
         else:
             seed = episode_seeds[ep]
 

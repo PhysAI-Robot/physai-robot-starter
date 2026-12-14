@@ -1,8 +1,11 @@
 import argparse
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
+from tests.conftest import requires_assets
 
 SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -137,3 +140,40 @@ def test_episode_trace_falls_back_to_forward_kinematics_without_an_ee_pose():
             Observation(joint_state=JointState(name=ARM_JOINT_NAMES, position=q))
         )
     assert trace.metrics()["first_move_step"] == 2
+
+
+@requires_assets
+def test_replay_hold_steps_extend_the_episode_and_hold_the_last_action(env):
+    from physai.policy import ReplayPolicy
+    from physai.runtime import EpisodeObserver, run_episode
+
+    start = env.reset(seed=2).joint_state.position[:5]
+    recorded = np.tile(np.append(start, env.gripper_to_joint(0.5)), (8, 1))
+    recorded[:, 0] += np.linspace(0.0, 0.1, 8)  # distinct rows, so a repeat is visible
+
+    class Spy(EpisodeObserver):
+        def __init__(self):
+            self.arm = []
+
+        def before_step(self, observation, action, info):
+            self.arm.append(action.joint_position.copy())
+
+    def run(hold):
+        policy = ReplayPolicy(env, eval_policy._hold_last_action(recorded, hold))
+
+        def reset(seed):
+            observation = env.reset(seed=seed)
+            policy.reset(observation)
+            return observation
+
+        runtime = SimpleNamespace(
+            policy=policy, robot=env.robot, reset=reset, step=env.step
+        )
+        spy = Spy()
+        return run_episode(runtime, 2, (spy,)).steps, spy.arm
+
+    steps, _ = run(0)
+    held_steps, arm = run(5)
+    assert (steps, held_steps) == (8, 13)
+    for held in arm[8:]:
+        np.testing.assert_allclose(held, recorded[-1][:5])
