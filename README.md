@@ -188,6 +188,7 @@ finally:
 - Runbooks: [robots](docs/ROBOT_RUNBOOKS.md) and [web viewer](docs/WEB_VIEWER_RUNBOOK.md).
 - [Study 1](https://github.com/PhysAI-Robot/physai-study-01): scripted experts, visual servo, ACT, Diffusion Policy and SmolVLA, the code
   behind the paper (checkpoints and per-seed results on [Hugging Face](https://huggingface.co/rizgiak/physai-study-01-checkpoints)).
+  Paper: Aulia Khilmi Rizgi, "How Much of a Simulator Gap Is Visual? A Physics-by-Renderer Factorial for Learned Pick-and-Place Policies", engrXiv preprint, 2026. <https://doi.org/10.31224/8878>
 - [Contributing](CONTRIBUTING.md), [agent guide](AGENTS.md), [roadmap](ROADMAP.md) and
   [third-party notices](THIRD_PARTY_NOTICES.md).
 
