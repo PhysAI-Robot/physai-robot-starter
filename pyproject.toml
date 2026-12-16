@@ -49,6 +49,9 @@ dependencies = [
 # No macOS wheels. `uv sync --extra isaac` adds it to the default environment without changing a version
 # the default already has.
 isaac = ["isaacsim[all,extscache]==6.2.0.0; sys_platform != 'darwin'"]
+# Genesis World, the fourth simulator and renderer (physai.sim.genesis). Pinned exactly. It only installs next to
+# the isaac extra through the overrides under [tool.uv] (docs/DECISIONS.md, I).
+genesis = ["genesis-world==1.6.0"]
 # SmolVLA (study 01): transformers, accelerate and num2words on top of the default environment.
 smolvla = ["lerobot[smolvla]>=0.6.1"]
 
@@ -83,13 +86,22 @@ markers = [
     "slow: takes longer than a normal unit test",
     "isaac: requires isaacsim (uv sync --extra isaac) and OMNI_KIT_ACCEPT_EULA=YES; GPU-bound",
     "newton: requires an NVIDIA GPU (newton comes with uv sync); GPU-bound",
+    "genesis: requires genesis-world (uv sync --extra genesis) and an NVIDIA GPU; GPU-bound",
 ]
 
 [tool.uv]
-# One override: lerobot needs numpy<2.3 and isaacsim-kernel pins numpy==2.3.1, so no resolution satisfies
-# both without it (Isaac runs on 2.2.x). Every other version follows the pins of isaacsim and lerobot.
+# Overrides (the reasons are in docs/DECISIONS.md, I):
+#   numpy:  lerobot needs numpy<2.3 and isaacsim-kernel pins numpy==2.3.1 (Isaac runs on 2.2.x).
+#   trimesh, coacd: genesis-world 1.6.0 needs trimesh>=5.0.0 and coacd>=1.0.14; isaacsim-core 6.2.0.0 pins
+#           trimesh==4.11.1 and coacd==1.0.7.
+#   opencv-python: genesis-world asks for the GUI wheel, which installs into the same cv2/ folder as the headless
+#           wheels lerobot and isaacsim-core bring. The marker never holds, so it is never installed.
+# Every other version follows the pins of isaacsim and lerobot.
 override-dependencies = [
     "numpy>=2.0,<2.3",
+    "trimesh>=5.0.0",
+    "coacd>=1.0.14",
+    "opencv-python; python_version < '0'",
 ]
 index-strategy = "unsafe-best-match"
 
@@ -175,9 +187,20 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "mujoco, isaac and newton backends stay independent"
+name = "genesis stays confined to the genesis backend"
+type = "forbidden"
+source_modules = ["physai"]
+forbidden_modules = ["genesis"]
+# Only physai.sim.genesis.core imports it, inside `load_genesis`, so importing physai
+# never needs the genesis extra. The physics mixin and the renderer both get the module
+# from there; everything else reaches Genesis through a robot env or a renderer object
+# (docs/DECISIONS.md, I).
+ignore_imports = ["physai.sim.genesis.core -> genesis"]
+
+[[tool.importlinter.contracts]]
+name = "mujoco, isaac, newton and genesis backends stay independent"
 type = "independence"
-modules = ["physai.sim.mujoco", "physai.sim.isaac", "physai.sim.newton"]
+modules = ["physai.sim.mujoco", "physai.sim.isaac", "physai.sim.newton", "physai.sim.genesis"]
 # Peer engine backends under physai.sim; none is another's implementation
 # detail, so none may import another directly (a robot that needs several, e.g.
 # so101, depends on each separately, and `robots.rendering` pairs them).
