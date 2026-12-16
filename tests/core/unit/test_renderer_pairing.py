@@ -10,7 +10,7 @@ from physai.config import load_manifest
 from physai.config.compat import with_overrides
 from physai.contracts import PolicyTraits
 from physai.robots.registry import create_robot
-from physai.robots.rendering import attach_renderer
+from physai.robots.rendering import attach_renderer, uses_own_renderer
 from physai.sim.newton.core import qpos_from_newton, qpos_to_newton
 
 ARM = "configs/manifests/so101_single_cube_fixed_place.yaml"
@@ -41,6 +41,21 @@ def test_a_newton_env_is_a_mujoco_env_for_policy_support():
     assert PolicyTraits(simulators=("mujoco",)).runs_on("newton")
     assert not PolicyTraits(simulators=("isaac",)).runs_on("newton")
     assert not PolicyTraits().runs_on("isaac")
+
+
+@pytest.mark.parametrize(
+    "simulator,renderer,own",
+    [
+        ("mujoco", None, True),
+        ("mujoco", "mujoco", True),
+        ("isaac", "isaac", True),
+        ("newton", None, True),
+        ("newton", "newton", False),
+        ("newton", "mujoco", False),
+    ],
+)
+def test_which_pairings_need_a_renderer_attached(simulator, renderer, own):
+    assert uses_own_renderer(simulator, renderer) is own
 
 
 def test_free_joint_quaternions_swap_between_wxyz_and_xyzw():

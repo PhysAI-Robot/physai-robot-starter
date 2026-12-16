@@ -160,6 +160,9 @@ def create_robot(
                 f"robot {name!r} does not support renderer {renderer!r}; "
                 f"available: {choices}"
             )
+    if renderer is not None and len(descriptor.simulators) > 1:
+        # Passed on even when it names the simulator: a Newton env draws with MuJoCo
+        # until its own renderer is attached.
         kwargs["renderer"] = renderer
     return descriptor.factory(adapter=adapter, simulator=simulator, **kwargs)
 

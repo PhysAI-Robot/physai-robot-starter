@@ -212,8 +212,8 @@ def add_simulator(parser: argparse.ArgumentParser, *, help: str | None = None) -
         dest="renderer",
         choices=ENGINES,
         default=None,
-        help="engine that draws the cameras (default: the simulator's own); any "
-        "simulator pairs with any renderer",
+        help="engine that draws the cameras (default: isaac for --sim isaac, mujoco "
+        "otherwise); any simulator pairs with any renderer",
     )
 
 

@@ -19,6 +19,18 @@ from ..sim.mujoco.core import MuJoCoRenderer
 ENGINES = ("mujoco", "isaac", "newton")
 
 
+def uses_own_renderer(simulator: str, renderer: str | None) -> bool:
+    """Whether the env's own renderer is the one asked for, so none has to be attached.
+
+    MuJoCo and Isaac envs draw with their own engine. A Newton env is a MuJoCo env and
+    draws with MuJoCo by default, so naming it as the renderer attaches it, also over
+    its own physics.
+    """
+    return renderer is None or (
+        renderer == simulator and simulator in ("mujoco", "isaac")
+    )
+
+
 class IsaacRenderer:
     """Draw another simulator's state with a render-only Isaac env."""
 
@@ -70,7 +82,7 @@ def attach_renderer(
 
     `make_isaac_env(scene)` builds a render-only Isaac env for the Isaac case.
     """
-    if renderer in (None, simulator):
+    if uses_own_renderer(simulator, renderer):
         return
     if renderer not in ENGINES:
         raise ValueError(

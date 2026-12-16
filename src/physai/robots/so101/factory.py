@@ -7,7 +7,7 @@ from typing import Any
 
 from ..adapters import create_adapter
 from ..base import RobotPort
-from ..rendering import attach_renderer, start_isaac_first
+from ..rendering import attach_renderer, start_isaac_first, uses_own_renderer
 from .mujoco_env import EnvConfig, SO101Env
 
 
@@ -59,7 +59,7 @@ def make_so101(
         raise TypeError("pass either config or a config's keyword fields, not both")
     config = config or so101_env_config(simulator=simulator, **kwargs)
     start_isaac_first(simulator, renderer)
-    foreign = renderer not in (None, simulator) and config.render
+    foreign = not uses_own_renderer(simulator, renderer) and config.render
     if foreign and simulator == "isaac":
         config = replace(config, render=False)  # another renderer draws the cameras
     if simulator == "isaac":

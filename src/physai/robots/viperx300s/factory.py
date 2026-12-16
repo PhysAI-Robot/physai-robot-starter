@@ -7,7 +7,7 @@ from typing import Any
 
 from ..adapters import create_adapter
 from ..base import RobotPort
-from ..rendering import attach_renderer, start_isaac_first
+from ..rendering import attach_renderer, start_isaac_first, uses_own_renderer
 from .mujoco_env import EnvConfig, ViperX300SEnv
 
 
@@ -59,7 +59,7 @@ def make_viperx300s(
         raise ValueError("ViperX 300 S has no ros2_real adapter yet")
     config = config or viperx300s_env_config(simulator=simulator, **kwargs)
     start_isaac_first(simulator, renderer)
-    foreign = renderer not in (None, simulator) and config.render
+    foreign = not uses_own_renderer(simulator, renderer) and config.render
     if foreign and simulator == "isaac":
         config = replace(config, render=False)  # another renderer draws the cameras
     if simulator == "isaac":
