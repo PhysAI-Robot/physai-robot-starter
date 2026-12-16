@@ -1,7 +1,7 @@
 """Pair a simulator with another simulator's camera renderer.
 
 Every manipulator env keeps its scene in a MuJoCo `model`/`data` pair: the
-simulation itself for MuJoCo and Newton, the display mirror for Isaac. A
+simulation itself for MuJoCo, Newton and Genesis, the display mirror for Isaac. A
 renderer is anything with `render(camera) -> HxWx3 uint8` and `close()` that
 draws from that pair, so `--render` is independent of `--sim`.
 """
@@ -16,15 +16,15 @@ import mujoco
 
 from ..sim.mujoco.core import MuJoCoRenderer
 
-ENGINES = ("mujoco", "isaac", "newton")
+ENGINES = ("mujoco", "isaac", "newton", "genesis")
 
 
 def uses_own_renderer(simulator: str, renderer: str | None) -> bool:
     """Whether the env's own renderer is the one asked for, so none has to be attached.
 
-    MuJoCo and Isaac envs draw with their own engine. A Newton env is a MuJoCo env and
-    draws with MuJoCo by default, so naming it as the renderer attaches it, also over
-    its own physics.
+    MuJoCo and Isaac envs draw with their own engine. A Newton or Genesis env is a
+    MuJoCo env and draws with MuJoCo by default, so naming either as the renderer
+    attaches it, also over its own physics.
     """
     return renderer is None or (
         renderer == simulator and simulator in ("mujoco", "isaac")
@@ -95,14 +95,17 @@ def attach_renderer(
     width, height = scene.camera_width, scene.camera_height
     if renderer == "mujoco":
         new = MuJoCoRenderer(env.model, env.data, width, height, scene.video_view)
-    elif renderer == "newton":
-        from ..sim.newton.render import NewtonRenderer
+    elif renderer in ("newton", "genesis"):
+        if renderer == "newton":
+            from ..sim.newton.render import NewtonRenderer as Renderer
+        else:
+            from ..sim.genesis.render import GenesisRenderer as Renderer
 
         spec = getattr(env, "spec", None)
         if spec is None:  # the Isaac env keeps no spec
             spec = scene.build_spec()
             spec.compile()
-        new = NewtonRenderer(
+        new = Renderer(
             spec,
             env.model,
             env.data,

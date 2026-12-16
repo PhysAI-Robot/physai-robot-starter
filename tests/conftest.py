@@ -53,8 +53,9 @@ def pytest_collection_modifyitems(config, items):
     """Skip what this machine cannot run, so a plain `uv sync` and `pytest` never fail on it.
 
     Isaac Sim starts only once its EULA is accepted (`OMNI_KIT_ACCEPT_EULA=YES`, set by whoever runs it,
-    never by this repo) and Newton needs an NVIDIA GPU. A package check is not enough: both are installed
-    by `uv sync`, and importing warp at collection would break the Isaac-first ordering.
+    never by this repo), and Newton and the Genesis tests need an NVIDIA GPU. A package check is not enough:
+    a package can be installed on a machine that cannot run it, and importing warp at collection would
+    break the Isaac-first ordering.
     """
     unavailable = {
         "isaac": (
@@ -62,6 +63,10 @@ def pytest_collection_modifyitems(config, items):
             "Isaac Sim needs OMNI_KIT_ACCEPT_EULA=YES",
         ),
         "newton": (shutil.which("nvidia-smi") is None, "Newton needs an NVIDIA GPU"),
+        "genesis": (
+            shutil.which("nvidia-smi") is None,
+            "the Genesis tests need an NVIDIA GPU",
+        ),
     }
     for item in items:
         for name, (missing, reason) in unavailable.items():

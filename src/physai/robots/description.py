@@ -116,6 +116,9 @@ class RobotDescription:
     def newton_overrides(self) -> dict[str, Any]:
         return self.sim_overrides.get("newton", {})
 
+    def genesis_overrides(self) -> dict[str, Any]:
+        return self.sim_overrides.get("genesis", {})
+
 
 def _vec3(value: Any) -> Vec3:
     x, y, z = value
