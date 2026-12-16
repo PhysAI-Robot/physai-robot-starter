@@ -1,6 +1,6 @@
 # Project Roadmap: physai-robot-starter
 
-`physai-robot-starter` is an open-source starter kit for embodied AI and robotics research. It provides stable robot, task, observation and action contracts so the same policy can be evaluated across transports (direct, ROS2, and in the future real robots) and simulator engines (MuJoCo, Isaac Sim, Newton).
+`physai-robot-starter` is an open-source starter kit for embodied AI and robotics research. It provides stable robot, task, observation and action contracts so the same policy can be evaluated across transports (direct, ROS2, and in the future real robots) and simulator engines (MuJoCo, Isaac Sim, Newton, Genesis World).
 
 This roadmap lists framework features. Studies built on the framework live in their own plugin repositories, for example [`physai-study-01`](https://github.com/PhysAI-Robot/physai-study-01). `[x]` is shipped, `[ ]` is planned or partial. Design rationale is in [DECISIONS.md](docs/DECISIONS.md).
 
@@ -8,8 +8,8 @@ Simulation only for now; no hardware work is planned.
 
 ## Robots
 
-- [x] SO-101 arm: MuJoCo, Isaac Sim and Newton backends, FK/IK, safety layer.
-- [x] ViperX 300 S arm (a second manipulator, six joints): MuJoCo, Isaac Sim and Newton backends, FK/IK, grasp profile.
+- [x] SO-101 arm: MuJoCo, Isaac Sim, Newton and Genesis World backends, FK/IK, safety layer.
+- [x] ViperX 300 S arm (a second manipulator, six joints): MuJoCo, Isaac Sim, Newton and Genesis World backends, FK/IK, grasp profile.
 - [x] TurtleBot4: navigation baseline, maintained, no new work.
 - [ ] Further embodiments through a `RobotDescriptor`.
 - [ ] Real SO-101 backend (`ros2_real` is a contract-only placeholder today).
@@ -18,7 +18,9 @@ Simulation only for now; no hardware work is planned.
 
 - [x] MuJoCo as the default engine.
 - [x] Isaac Sim as an optional peer engine (local RTX GPU, never installed by CI), with sim-to-sim parity checks.
-- [x] Newton as an optional third engine, and a renderer chosen apart from the physics (`--sim`, `--render`).
+- [x] Newton as a third engine, and a renderer chosen apart from the physics (`--sim`, `--render`).
+- [x] Genesis World as an optional fourth engine and renderer, for the SO-101 and the ViperX 300 S on single-cube scenes.
+- [ ] Genesis World for multi-cube scenes.
 - [ ] Parallel episode generation for data collection and evaluation.
 
 ## Tasks and scenes
@@ -59,3 +61,4 @@ Simulation only for now; no hardware work is planned.
 
 - [x] Browser viewer ([runbook](docs/WEB_VIEWER_RUNBOOK.md)), video recording, camera comparison across engines.
 - [ ] Heatmap and per-seed failure browsing in the viewer.
+- [ ] Viewer camera panels from the `--render` engine. The web host's camera thread always uses `mujoco.Renderer`, so `--serve --render newton` draws the panels with MuJoCo; the same limitation is why `--serve --render genesis` is refused.
