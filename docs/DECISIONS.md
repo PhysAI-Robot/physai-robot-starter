@@ -265,8 +265,8 @@ policy can be measured against a change of physics, of renderer, or both (`--sim
 - **One environment.** Newton is a default dependency, pinned to the version Isaac Sim 6.2.0.0 pins
   (`newton==1.6.1`, `mujoco-warp==3.12.0`, `mujoco==3.12.0`), so it and Isaac share one environment and one lock
   with no conflict and nothing overridden for them. Newton 1.7 (mujoco-warp 3.15) was tried and would have split
-  them into two environments; following Isaac is what keeps one. Study 01 ran MuJoCo 3.13, so its MuJoCo numbers
-  are not reproduced here, while its Newton scores (1.6.1) are. One ordering rule: Kit brings its own warp,
+  them into two environments; following Isaac is what keeps one. These are the versions of the published Study 01
+  results; only the study's first runs used MuJoCo 3.13. One ordering rule: Kit brings its own warp,
   and an Isaac app started after the pip warp has been imported comes up without `omni.usd`, so the
   factories start Isaac first (`start_isaac_first`), and nothing may import `newton` or `warp`
   at collection or import time (hence `find_spec`, not `importorskip`, in the Newton tests). Genesis
