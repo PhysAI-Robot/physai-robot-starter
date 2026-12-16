@@ -8,7 +8,7 @@ from tests.conftest import requires_viperx300s_assets
 pytestmark = [pytest.mark.acceptance]
 
 
-def test_viperx300s_is_registered_as_a_mujoco_only_fixed_base_manipulator():
+def test_viperx300s_is_registered_as_a_fixed_base_manipulator():
     from physai.robots.registry import (
         available_robots,
         available_simulators,
@@ -21,7 +21,12 @@ def test_viperx300s_is_registered_as_a_mujoco_only_fixed_base_manipulator():
     assert "viperx300s" in available_robots()
     assert robot_kind("viperx300s") == "fixed_base_manipulator"
     assert default_task("viperx300s") == "single_cube_place"
-    assert available_simulators("viperx300s") == ("mujoco", "isaac", "newton")
+    assert available_simulators("viperx300s") == (
+        "mujoco",
+        "isaac",
+        "newton",
+        "genesis",
+    )
     defaults = scene_defaults("viperx300s")
     assert defaults["robot_xml"].name == "vx300s.xml"
     assert defaults["description"].ee_site == "pinch"

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import ast
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -34,6 +36,25 @@ def test_dependency_direction_contracts_hold():
         "run `uv run lint-imports` for the report "
         "(see pyproject.toml's [tool.importlinter] section)"
     )
+
+
+def test_genesis_is_imported_lazily():
+    """import-linter says who may import genesis; this says when: not until an env or
+    renderer is built, so the extra stays optional and nothing initializes it early."""
+    code = (
+        "import sys\n"
+        "import physai.sim.genesis.core, physai.sim.genesis.render\n"
+        "import physai.robots.so101.genesis_env, physai.robots.so101.factory\n"
+        "import physai.robots.viperx300s.genesis_env, physai.robots.viperx300s.factory\n"
+        "import physai.robots.rendering, physai.runtime\n"
+        "loaded = [m for m in ('genesis', 'quadrants') if m in sys.modules]\n"
+        "assert not loaded, loaded\n"
+    )
+    env = {**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")}
+    result = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_core_never_imports_research():

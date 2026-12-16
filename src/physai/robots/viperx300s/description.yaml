@@ -37,6 +37,22 @@ contact_pads: []
 
 sim_overrides:
   mujoco: {}
+  genesis:
+    # Required. These are Genesis' rigid solver options, set to what this arm's MuJoCo env uses
+    # (implicitfast, an elliptic cone with impratio 30, no no-slip pass); Genesis' own defaults
+    # do not match it.
+    integrator: implicitfast
+    friction_cone: elliptic
+    impratio: 30
+    constraint_solver: Newton
+    iterations: 100
+    noslip_iterations: 0
+    enable_torsional_friction: true
+    enable_mujoco_compatibility: true
+    # The fingers touch the cube with box pads. Without the dedicated box-box collider, which
+    # MuJoCo uses and Genesis leaves off, the cube is tipped over as it is released and ends
+    # about 27 mm from where MuJoCo leaves it.
+    box_box_detection: true
 
 # Drive gains transcribed from the fetched MJCF's `vx300s` defaults at the pinned commit:
 # `stiffness` is the position actuator's `kp`, `damping` the joint's `damping` (the MJCF

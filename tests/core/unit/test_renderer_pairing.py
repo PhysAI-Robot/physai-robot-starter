@@ -9,7 +9,7 @@ import pytest
 from physai.config import load_manifest
 from physai.config.compat import with_overrides
 from physai.contracts import PolicyTraits
-from physai.robots.registry import create_robot
+from physai.robots.registry import available_simulators, create_robot
 from physai.robots.rendering import attach_renderer, uses_own_renderer
 from physai.sim.newton.core import qpos_from_newton, qpos_to_newton
 
@@ -37,10 +37,23 @@ def test_create_robot_rejects_a_renderer_the_robot_lacks():
         create_robot("turtlebot4", renderer="isaac")
 
 
-def test_a_newton_env_is_a_mujoco_env_for_policy_support():
-    assert PolicyTraits(simulators=("mujoco",)).runs_on("newton")
-    assert not PolicyTraits(simulators=("isaac",)).runs_on("newton")
+# The ids are not the bare engine names: tests/conftest.py skips those without a GPU.
+@pytest.mark.parametrize(
+    "engine", ["newton", "genesis"], ids=["newton-env", "genesis-env"]
+)
+def test_a_newton_or_genesis_env_is_a_mujoco_env_for_policy_support(engine):
+    assert PolicyTraits(simulators=("mujoco",)).runs_on(engine)
+    assert not PolicyTraits(simulators=("isaac",)).runs_on(engine)
     assert not PolicyTraits().runs_on("isaac")
+
+
+def test_genesis_is_offered_for_the_two_arms_only():
+    for arm in ("so101", "viperx300s"):
+        assert "genesis" in available_simulators(arm)
+    with pytest.raises(ValueError, match="does not support simulator 'genesis'"):
+        create_robot("turtlebot4", simulator="genesis")
+    with pytest.raises(ValueError, match="does not support renderer 'genesis'"):
+        create_robot("turtlebot4", renderer="genesis")
 
 
 @pytest.mark.parametrize(
@@ -50,8 +63,10 @@ def test_a_newton_env_is_a_mujoco_env_for_policy_support():
         ("mujoco", "mujoco", True),
         ("isaac", "isaac", True),
         ("newton", None, True),
+        ("genesis", None, True),
         ("newton", "newton", False),
-        ("newton", "mujoco", False),
+        ("genesis", "genesis", False),
+        ("genesis", "mujoco", False),
     ],
 )
 def test_which_pairings_need_a_renderer_attached(simulator, renderer, own):

@@ -161,8 +161,8 @@ def create_robot(
                 f"available: {choices}"
             )
     if renderer is not None and len(descriptor.simulators) > 1:
-        # Passed on even when it names the simulator: a Newton env draws with MuJoCo
-        # until its own renderer is attached.
+        # Passed on even when it names the simulator: a Newton or Genesis env draws with
+        # MuJoCo until its own renderer is attached.
         kwargs["renderer"] = renderer
     return descriptor.factory(adapter=adapter, simulator=simulator, **kwargs)
 
@@ -318,7 +318,7 @@ def _load_builtins() -> None:
             RobotDescriptor(
                 factory=make_viperx300s,
                 kind="fixed_base_manipulator",
-                simulators=("mujoco", "isaac", "newton"),
+                simulators=("mujoco", "isaac", "newton", "genesis"),
                 scene_defaults=viperx300s_scene_defaults,
                 default_task="single_cube_place",
                 env_config=viperx300s_env_config,

@@ -35,15 +35,15 @@ def _engine_available(engine: str) -> bool:
     # before warp does (docs/DECISIONS.md, I).
     if engine == "mujoco":
         return True
-    if engine == "newton":
-        return importlib.util.find_spec("newton") is not None
+    if engine in ("newton", "genesis"):
+        return importlib.util.find_spec(engine) is not None
     isaacsim = importlib.util.find_spec("isaacsim")
     return isaacsim is not None and isaacsim.origin is not None
 
 
 def _cases():
     # Isaac first: it must start before anything loads warp (Newton).
-    for engine in ("isaac", "newton", "mujoco"):
+    for engine in ("isaac", "newton", "genesis", "mujoco"):
         for robot in ("so101", "viperx300s"):
             marks = [REQUIRES[robot], pytest.mark.slow, pytest.mark.acceptance]
             if engine != "mujoco":
@@ -51,11 +51,11 @@ def _cases():
             if not _engine_available(engine):
                 marks.append(
                     pytest.mark.skip(
-                        reason=(
-                            "uv sync --extra isaac installs isaacsim"
-                            if engine == "isaac"
-                            else "uv sync installs newton"
-                        )
+                        reason={
+                            "isaac": "uv sync --extra isaac installs isaacsim",
+                            "newton": "uv sync installs newton",
+                            "genesis": "uv sync --extra genesis installs genesis-world",
+                        }[engine]
                     )
                 )
             yield pytest.param(robot, engine, id=f"{robot}-{engine}", marks=marks)

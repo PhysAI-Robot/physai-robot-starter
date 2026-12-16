@@ -17,10 +17,10 @@ def viperx300s_env_config(*, simulator: str = "mujoco", **kwargs: Any) -> Any:
         from .isaac_env import ViperX300SIsaacEnvConfig
 
         return ViperX300SIsaacEnvConfig(**kwargs)
-    if simulator in ("mujoco", "newton"):
+    if simulator in ("mujoco", "newton", "genesis"):
         return EnvConfig(**kwargs)
     raise ValueError(
-        f"unknown simulator {simulator!r}; available: isaac, mujoco, newton"
+        f"unknown simulator {simulator!r}; available: genesis, isaac, mujoco, newton"
     )
 
 
@@ -72,9 +72,13 @@ def make_viperx300s(
         from .newton_env import ViperX300SNewtonEnv
 
         direct = ViperX300SNewtonEnv(config)
+    elif simulator == "genesis":
+        from .genesis_env import ViperX300SGenesisEnv
+
+        direct = ViperX300SGenesisEnv(config)
     else:
         raise ValueError(
-            f"unknown simulator {simulator!r}; available: isaac, mujoco, newton"
+            f"unknown simulator {simulator!r}; available: genesis, isaac, mujoco, newton"
         )
     if foreign:
         attach_renderer(direct, simulator, renderer, _render_only_isaac_env)
