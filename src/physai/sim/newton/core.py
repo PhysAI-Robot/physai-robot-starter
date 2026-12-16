@@ -9,14 +9,12 @@ for the free-joint quaternion, which Newton stores as xyzw.
 
 from __future__ import annotations
 
-import os
-import re
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 
 import mujoco
 import numpy as np
+
+from ..mjcf import scene_mjcf
 
 
 def _free_qadrs(model: mujoco.MjModel) -> list[int]:
@@ -41,74 +39,6 @@ def qpos_from_newton(model: mujoco.MjModel, q: np.ndarray) -> np.ndarray:
     for adr in _free_qadrs(model):
         qpos[adr + 3 : adr + 7] = q[[adr + 6, adr + 3, adr + 4, adr + 5]]
     return qpos
-
-
-_SOLREF = (0.02, 1.0)
-_SOLIMP = (0.9, 0.95, 0.001, 0.5, 2.0)
-
-
-def _full_contact_params(xml: str) -> str:
-    """The MJCF with every `solref` and `solimp` written out in full.
-
-    MuJoCo's spec writes only the leading numbers that differ from the default
-    (`solref="0.004"`, `solimp="0.99 0.999"`) and reads the rest as the default.
-    Newton's parser reads the missing ones as zero: a contact with no damping and
-    an impedance with no width, which lets a held object creep out of the fingers.
-    """
-
-    def fill(defaults):
-        def expand(match: re.Match) -> str:
-            given = match.group(2).split()
-            rest = [f"{value:g}" for value in defaults[len(given) :]]
-            return f'{match.group(1)}="{" ".join(given + rest)}"'
-
-        return expand
-
-    xml = re.sub(r'(solref)="([^"]*)"', fill(_SOLREF), xml)
-    return re.sub(r'(solimp)="([^"]*)"', fill(_SOLIMP), xml)
-
-
-def _style_geoms(xml: str, styles: dict[str, dict]) -> str:
-    """The MJCF with the attributes in `styles[name]` set on the geom of that name."""
-    lines = []
-    for line in xml.splitlines():
-        match = re.search(r'<geom name="([^"]*)"', line)
-        for key, value in styles.get(match.group(1) if match else "", {}).items():
-            text = (
-                " ".join(f"{v:g}" for v in value) if isinstance(value, list) else value
-            )
-            line = re.sub(rf' {key}="[^"]*"', "", line)
-            line = line.replace("<geom ", f'<geom {key}="{text}" ', 1)
-        lines.append(line)
-    return chr(10).join(lines)
-
-
-@contextmanager
-def scene_mjcf(
-    spec: mujoco.MjSpec,
-    model: mujoco.MjModel,
-    robot_dir: Path,
-    geom_styles: dict[str, dict] | None = None,
-) -> Iterator[str]:
-    """The scene as an MJCF file beside the robot's meshes, for Newton's parser.
-
-    Mesh paths in the MJCF are relative to the robot's own directory, so the
-    file goes there, under a per-process name (sharded evaluations run several
-    processes against the same assets) and is removed after the load. The
-    compiled `model`'s actuator force limits are copied onto the spec first:
-    envs set them after compiling (a servo's torque cap), and the spec alone
-    would export the model as shipped.
-    """
-    for index, actuator in enumerate(spec.actuators):
-        actuator.forcerange = model.actuator_forcerange[index]
-        actuator.forcelimited = int(model.actuator_forcelimited[index])
-    path = Path(robot_dir) / f"_newton_{os.getpid()}.xml"
-    xml = _style_geoms(_full_contact_params(spec.to_xml()), geom_styles or {})
-    path.write_text(xml, encoding="utf-8")
-    try:
-        yield str(path)
-    finally:
-        path.unlink(missing_ok=True)
 
 
 class NewtonPhysics:

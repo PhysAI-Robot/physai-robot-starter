@@ -1,4 +1,4 @@
-from physai.sim.newton.core import _full_contact_params
+from physai.sim.mjcf import _full_contact_params
 
 
 def test_a_short_solref_and_solimp_are_filled_with_mujocos_defaults():

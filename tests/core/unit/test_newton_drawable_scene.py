@@ -1,6 +1,6 @@
-"""The scene Newton draws matches what MuJoCo draws: no collision-only geoms, textures as colours.
+"""The scene Newton and Genesis draw matches what MuJoCo draws: no collision-only geoms, textures as colours.
 
-No GPU and no Newton import: `drawable_scene_mjcf` only rewrites the MJCF.
+No GPU and no engine import: `drawable_scene_mjcf` only rewrites the MJCF.
 """
 
 import mujoco
@@ -39,7 +39,7 @@ def _spec() -> mujoco.MjSpec:
 
 
 def test_drawable_scene_drops_collision_geoms_and_bakes_texture_colour(tmp_path):
-    from physai.sim.newton.render import drawable_scene_mjcf
+    from physai.sim.mjcf import drawable_scene_mjcf
 
     spec = _spec()
     model = spec.compile()
