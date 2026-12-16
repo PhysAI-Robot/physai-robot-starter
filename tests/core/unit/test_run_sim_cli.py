@@ -85,6 +85,14 @@ def test_incompatible_flags_are_rejected(run_sim, monkeypatch, capsys):
             ["--sim", "isaac", "--manifest", ISAAC, "--serve", "--dataset", "d"],
             "--dataset is MuJoCo-only",
         ),
+        (
+            ["--sim", "genesis", "--render", "genesis", "--serve"],
+            "--render genesis does not work with --viewer or --serve",
+        ),
+        (
+            ["--render", "genesis", "--viewer"],
+            "--render genesis does not work with --viewer or --serve",
+        ),
     ]
 
     for argv, message in cases:

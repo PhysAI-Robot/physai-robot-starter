@@ -166,6 +166,11 @@ def main(argv: list[str] | None = None) -> int:
             )
         if args.serve and args.dataset:
             ap.error("--dataset is MuJoCo-only")
+    if (args.viewer or args.serve) and manifest.renderer == "genesis":
+        ap.error(
+            "--render genesis does not work with --viewer or --serve: their cameras "
+            "are drawn by MuJoCo. Drop --render genesis, or record with --video"
+        )
 
     if args.viewer or args.serve:
         return run_viewer(args, manifest)
