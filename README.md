@@ -20,7 +20,7 @@ one file and one registration call.
   sit between every policy and every robot; adding a robot is a descriptor, not a fork.
 - **Several robots, one world.** Heterogeneous robots (an arm and a mobile base today) share
   one scene, clock and viewer.
-- **Simulator, renderer and transport are independent.** MuJoCo, Isaac Sim or Newton for the
+- **Simulator, renderer and transport are independent.** MuJoCo, Isaac Sim, Newton or Genesis World for the
   physics (`--sim`) and for drawing the cameras (`--render`), in any pairing; direct in-process
   calls for speed, ROS2 Jazzy topics for integration.
 - **Reproducible runs.** Seeds, scenes and settings live in a session manifest; evaluation,
@@ -51,10 +51,11 @@ uv sync                       # MuJoCo, viewer, tests, Newton, PyTorch + LeRobot
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run python -m pytest tests/ -q
 ```
 
-There is nothing to choose: a plain `uv sync` installs MuJoCo, Newton and the training stack (PyTorch + LeRobot),
-and every version in it is the one Isaac Sim 6.2 brings, so adding Isaac later changes none of them. Isaac Sim
-is the one optional part (several GB, an NVIDIA GPU, an accepted EULA): `uv sync --extra isaac`. Tests for a part
-the machine cannot run (Isaac Sim without `OMNI_KIT_ACCEPT_EULA=YES`, Newton without an NVIDIA GPU) skip.
+A plain `uv sync` installs MuJoCo, Newton and the training stack (PyTorch + LeRobot). Two engines are optional
+extras, and both fit in the same environment: Isaac Sim (several GB, an NVIDIA GPU, an accepted EULA) with
+`uv sync --extra isaac`, Genesis World with `uv sync --extra genesis`, or both with
+`uv sync --extra isaac --extra genesis`. Tests for a part the machine cannot run (Isaac Sim without
+`OMNI_KIT_ACCEPT_EULA=YES`, Newton or Genesis without an NVIDIA GPU) skip.
 
 The core, its scripts and `tests/` run without `research/`. To use a plugin repository such as
 [`physai-study-01`](https://github.com/PhysAI-Robot/physai-study-01), clone it into `research/`
@@ -135,7 +136,7 @@ navigation tools in the [robot runbooks](docs/ROBOT_RUNBOOKS.md).
 | Robot | Action space | What it has |
 | --- | --- | --- |
 | SO-101 arm | joint positions | IK safety validation, front and wrist cameras, a core `demo` policy (your own come as plugins), ROS2 joint/gripper/camera/TF bridge. The development focus. |
-| ViperX 300 S arm | joint positions | Six-joint ALOHA follower arm: front and wrist cameras, grasp profile for the scripted planner, MuJoCo, Isaac Sim and Newton. No core policy; the scripted expert is a plugin ([runbook](docs/ROBOT_RUNBOOKS.md#viperx-300-s-aloha-follower-arm)). |
+| ViperX 300 S arm | joint positions | Six-joint ALOHA follower arm: front and wrist cameras, grasp profile for the scripted planner, MuJoCo, Isaac Sim, Newton and Genesis World. No core policy; the scripted expert is a plugin ([runbook](docs/ROBOT_RUNBOOKS.md#viperx-300-s-aloha-follower-arm)). |
 | TurtleBot4 base | twist | Deterministic navigation, obstacle detection, ROS2/Nav2 acceptance path. Maintained, not extended. |
 
 The SO-101 and the TurtleBot4 run in one world, as in the screenshot above. Robot workflows are in the
@@ -172,12 +173,17 @@ finally:
   in PowerShell, `export UV_HTTP_TIMEOUT=600` in bash. The packages already downloaded are cached,
   and a failed sync left the environment as it was.
 - **Newton** (GPU): installed by `uv sync`. It is pinned to the Newton that Isaac Sim 6.2.0.0 pins (1.6.1, with MuJoCo
-  and mujoco-warp 3.12.0), so all three engines share one environment.
+  and mujoco-warp 3.12.0), so it shares one environment with Isaac Sim.
   `--sim newton` steps the SO-101 and ViperX 300 S with
   Newton's MuJoCo solver; `--render newton` draws any simulator's cameras with Newton, and
   `--render isaac|mujoco` draws Newton's. For example
   `uv run python scripts/run_sim.py --sim newton --render isaac --policy demo --video`. See
-  [decision I](docs/DECISIONS.md#i-three-engines-and-the-renderer-is-chosen-apart-from-the-physics).
+  [decision I](docs/DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics).
+- **Genesis World** (optional, GPU): `uv sync --extra genesis` installs it. `--sim genesis` steps the SO-101
+  and ViperX 300 S with Genesis' rigid solver (single-cube scenes), and `--render genesis` draws any simulator's cameras with
+  Genesis' headless rasterizer. For example
+  `uv run python scripts/run_sim.py --sim genesis --render genesis --policy demo`. The first run compiles
+  kernels (a few minutes, cached after).
 - **Docker.** `python docker/container.py build --cpu` (or `--gpu`), then `start`, `shell`,
   `stop`. On a Linux host, `docker/setup_gpu.sh` installs the NVIDIA Container Toolkit so `--gpu` can see the GPU.
 

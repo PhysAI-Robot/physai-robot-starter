@@ -42,14 +42,16 @@ MUJOCO_GL=egl uv run python scripts/run_ros2_sim.py --manifest configs/manifests
 uv run python scripts/show_ros2_contract.py    # prints every shared endpoint
 ```
 
-**Engines.** `--sim mujoco|isaac|newton` picks the physics and `--render mujoco|isaac|newton` the
-camera renderer (default: the simulator's own); every pairing runs the same manifest, for example
-`uv run python scripts/run_sim.py --sim newton --render isaac --policy demo --video`
-([decision I](DECISIONS.md#i-three-engines-and-the-renderer-is-chosen-apart-from-the-physics)).
-`demo` runs on MuJoCo and Newton; on Isaac use an observation-only policy such as `constant`.
-Newton is installed by `uv sync` and needs a GPU; its first step compiles kernels (a few minutes
-the first time, cached after). Validate with
-`uv run python -m pytest tests/core/acceptance/so101/test_newton_env.py -q`.
+**Engines.** `--sim mujoco|isaac|newton|genesis` picks the physics and `--render mujoco|isaac|newton|genesis`
+the camera renderer (default: Isaac for Isaac physics, MuJoCo otherwise); every pairing runs the same manifest,
+for example `uv run python scripts/run_sim.py --sim newton --render isaac --policy demo --video`
+([decision I](DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics)).
+`demo` runs on MuJoCo, Newton and Genesis; on Isaac use an observation-only policy such as `constant`.
+Newton is installed by `uv sync`, Genesis by `uv sync --extra genesis`; both need a GPU and compile kernels
+on first use (a few minutes the first time, cached after). Validate with
+`uv run python -m pytest tests/core/acceptance/so101/test_newton_env.py -q` and
+`uv run python -m pytest tests/core/acceptance/so101/test_genesis_env.py -q`. All four engines take both
+arms, the SO-101 and the [ViperX 300 S](#viperx-300-s-aloha-follower-arm).
 
 `--video` records the scene's diagonal `video` view (the whole arm and the table) with whichever
 renderer you chose; `--camera front|wrist` records an observation camera instead. A video ends in
