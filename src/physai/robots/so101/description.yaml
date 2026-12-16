@@ -141,6 +141,17 @@ sim_overrides:
     # With them a held cube moves about 1 mm in 60 s at most; without, 15 mm in 12 s.
     impratio: 30
     pad: {condim: 6, friction: [2.0, 0.1, 0.01], solref: [0.004, 2.0]}
+  genesis:
+    # Required. These are Genesis' rigid solver options, set to what this scene uses in MuJoCo;
+    # Genesis' own defaults (an approximate implicit integrator, no no-slip solver, no torsional
+    # friction for the condim-4 pads) do not match it.
+    integrator: Euler
+    friction_cone: pyramidal
+    constraint_solver: Newton
+    iterations: 100
+    noslip_iterations: 5
+    enable_torsional_friction: true
+    enable_mujoco_compatibility: true
 
 # Reference values the contact-pad fit above was derived at (not consumed by
 # any scene builder): `pad_align_gripper_q` is the gripper joint angle at

@@ -17,10 +17,10 @@ def so101_env_config(*, simulator: str = "mujoco", **kwargs: Any) -> Any:
         from .isaac_env import IsaacEnvConfig
 
         return IsaacEnvConfig(**kwargs)
-    if simulator in ("mujoco", "newton"):
+    if simulator in ("mujoco", "newton", "genesis"):
         return EnvConfig(**kwargs)
     raise ValueError(
-        f"unknown simulator {simulator!r}; available: isaac, mujoco, newton"
+        f"unknown simulator {simulator!r}; available: genesis, isaac, mujoco, newton"
     )
 
 
@@ -72,9 +72,13 @@ def make_so101(
         from .newton_env import SO101NewtonEnv
 
         direct = SO101NewtonEnv(config)
+    elif simulator == "genesis":
+        from .genesis_env import SO101GenesisEnv
+
+        direct = SO101GenesisEnv(config)
     else:
         raise ValueError(
-            f"unknown simulator {simulator!r}; available: isaac, mujoco, newton"
+            f"unknown simulator {simulator!r}; available: genesis, isaac, mujoco, newton"
         )
     if foreign:
         attach_renderer(direct, simulator, renderer, _render_only_isaac_env)

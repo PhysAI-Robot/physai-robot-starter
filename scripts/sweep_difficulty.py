@@ -180,7 +180,7 @@ def main() -> int:
     )
     ap.add_argument(
         "--sim",
-        choices=("mujoco", "isaac", "newton"),
+        choices=("mujoco", "isaac", "newton", "genesis"),
         help="simulator engine (default: the manifest's); isaac runs only the "
         "baseline, the lighting levels and the uncalibrated camera shifts, the "
         "cells eval_policy.py supports there",

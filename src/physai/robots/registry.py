@@ -299,7 +299,7 @@ def _load_builtins() -> None:
             RobotDescriptor(
                 factory=make_so101,
                 kind="fixed_base_manipulator",
-                simulators=("mujoco", "isaac", "newton"),
+                simulators=("mujoco", "isaac", "newton", "genesis"),
                 scene_defaults=so101_scene_defaults,
                 default_task="single_cube_place",
                 env_config=so101_env_config,

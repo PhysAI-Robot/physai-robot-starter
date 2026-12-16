@@ -79,10 +79,10 @@ def _load_builtins() -> None:
     if _BUILTINS_LOADED:
         return
 
-    both_engines = PolicyTraits(simulators=("mujoco", "isaac", "newton"))
-    register_policy("constant", _make_constant, traits=both_engines)
+    all_engines = PolicyTraits(simulators=("mujoco", "isaac", "newton", "genesis"))
+    register_policy("constant", _make_constant, traits=all_engines)
     register_policy("constant_twist", _make_constant_twist)
-    register_policy("replay", _make_replay, traits=both_engines)
+    register_policy("replay", _make_replay, traits=all_engines)
     # Any other policy comes from a plugin module the manifest names; it
     # registers itself on import (see physai.plugins).
     _BUILTINS_LOADED = True

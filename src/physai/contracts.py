@@ -563,8 +563,9 @@ class PolicyTraits:
     simulators: tuple[str, ...] = ("mujoco",)  # engines it can run on
 
     def runs_on(self, simulator: str) -> bool:
-        """Whether it can run on this engine. A Newton env is a MuJoCo env stepped by
-        another solver (same model and data), so a policy that runs on MuJoCo runs on it."""
+        """Whether it can run on this engine. A Newton or Genesis env is a MuJoCo env
+        stepped by another solver (same model and data), so a policy that runs on MuJoCo
+        runs on them."""
         return simulator in self.simulators or (
-            simulator == "newton" and "mujoco" in self.simulators
+            simulator in ("newton", "genesis") and "mujoco" in self.simulators
         )

@@ -194,7 +194,7 @@ def add_camera_resolution(parser: argparse.ArgumentParser) -> None:
     )
 
 
-ENGINES = ("mujoco", "isaac", "newton")
+ENGINES = ("mujoco", "isaac", "newton", "genesis")
 
 
 def add_simulator(parser: argparse.ArgumentParser, *, help: str | None = None) -> None:
