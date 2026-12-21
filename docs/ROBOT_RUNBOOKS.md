@@ -72,12 +72,10 @@ single-cube pick-and-place task, so the web viewer, the recorder, the task runti
 uv run python scripts/fetch_assets.py --robot viperx300s
 uv run python scripts/run_sim.py --manifest configs/manifests/viperx300s_single_cube_fixed_place.yaml --policy constant --serve --seed 0
 uv run python scripts/run_sim.py --manifest configs/manifests/viperx300s_single_cube_randomized_place.yaml --policy constant --serve --seed 0
-uv run python scripts/eval_policy.py --manifest research/configs/viperx300s_single_cube_randomized_place.yaml --policy scripted --episodes 100 --seed 1000
 ```
 
-The first command is the idle robot in the browser with both cameras; the `scripted` expert is a
-research policy (`research/scripted_experts/viperx300s_pick_place_expert.py`, 100/100 on seeds
-1000-1099). Validate with `uv run python -m pytest tests/core/acceptance/viperx300s -q`.
+The first command is the idle robot in the browser with both cameras; the scripted expert is a
+research policy in [`physai-study-01`](https://github.com/PhysAI-Robot/physai-study-01). Validate with `uv run python -m pytest tests/core/acceptance/viperx300s -q`.
 The core `ScriptedPlanner` with `PlanRunner` also places the cube with this arm's `GraspProfile`
 (`scripts/plan_task.py --manifest configs/manifests/viperx300s_single_cube_fixed_place.yaml`), but core
 ships no ViperX policy.
@@ -96,13 +94,14 @@ What this is not, so results are not over-read:
   their position. Turn it off to see the sag.
 - **Isaac Sim.** There is no URDF, so `--sim isaac` imports the Menagerie MJCF with Isaac's own MJCF
   importer (`fetch_assets.py --robot viperx300s` writes the USD to `assets/viperx300s/usd/` when Isaac Sim is installed; a run reads it and stops with that command if it is missing).
-  On the maintainer's RTX 3060 the arm holds its home pose, both fingers close and reopen, and the
+  On Isaac Sim the arm holds its home pose, both fingers close and reopen, and the
   per-episode render check (`robot_is_rendered`) passes: Isaac draws the arm, both fingers and the cube
   in the front and `video` views, from its own state and, with `--render isaac`, from MuJoCo's or
   Newton's. The scripted expert is
   MuJoCo-only (it runs on Newton, and Isaac draws its episodes), so the research pick and place has not
-  been run on Isaac physics for this arm. Core's scripted planner does grasp, lift and hold the cube there
-  (`tests/core/acceptance/test_held_cube.py`: the cube moves 0.00 mm in 60 s).
+  been run on Isaac physics for this arm. At the pinned 60 Hz core's scripted planner grasps, lifts and holds the cube
+  there (`tests/core/acceptance/test_held_cube.py`: the cube moves 0.00 mm in 60 s); at 600 Hz seed 0 fails
+  ([decision D](DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine)).
   The importer does not read the position actuators' `kp`, so the drive gains in
   `robots/viperx300s/description.yaml` are transcribed from the MJCF; PhysX has no equality constraint,
   so the environment drives both fingers itself.
@@ -112,8 +111,8 @@ What this is not, so results are not over-read:
   `--sim mujoco|newton --render isaac` Isaac draws the arm and both fingers from the other engine's state.
 - **Genesis** (`--sim genesis`, `--render genesis`) loads the same MJCF into Genesis' rigid solver with the arm's
   `sim_overrides.genesis` ([decision I](DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics)): `box_box_detection` stops the cube tipping over on
-  release, and gravity compensation is applied per entity, so the arm is a separate entity from the cube. A
-  control step takes about 40 ms, against 1 to 4 ms on MuJoCo.
+  release, and gravity compensation is applied per entity, so the arm is a separate entity from the cube
+  (cost per control step: [BENCHMARK.md](BENCHMARK.md)).
 - The wrist camera pose is the D405 mount of the Menagerie `aloha` model expressed on this arm's
   gripper link; it is a plausible mount, not a calibrated one.
 

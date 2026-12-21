@@ -90,8 +90,8 @@ def test_actuator_gains_transfer_from_mujoco_with_no_unit_conversion(env):
     """Tier 2 (actuator step response): the SO-101 MJCF's sts3215 gains
     (stiffness=998.22, damping=2.731, force_limit=3.35 — see
     `robots/so101/description.yaml`) are applied to Isaac's PhysX drive
-    as-is; verified manually to settle a 0.3 rad step within 2e-4 rad in 3 s
-    on an RTX 3060. This is the tracking-error tolerance that verification
+    as-is; verified manually to settle a 0.3 rad step within 2e-4 rad in 3 s.
+    This is the tracking-error tolerance that verification
     supports, not an arbitrarily loose bound.
     """
     from physai.contracts import Action, GripperCommand
@@ -140,7 +140,7 @@ def test_the_mjcf_joint_model_is_applied_to_every_joint(env):
 
 
 def test_the_articulation_solver_settings_reach_physx(env):
-    """4 position and 0 velocity iterations (`IsaacEnvConfig`), read back from the running articulation."""
+    """The solver iteration counts of `IsaacEnvConfig`, read back from the running articulation."""
     from tests.core.support.isaac_joint_model import (
         assert_articulation_solver_matches_config,
     )

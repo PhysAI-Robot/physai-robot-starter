@@ -10,7 +10,12 @@ from typing import Any
 import mujoco
 import numpy as np
 
-from .scenes.common import STUDIO_FLOOR_RGB1, STUDIO_FLOOR_RGB2, add_studio_sky
+from .scenes.common import (
+    DEFAULT_TIMESTEP,
+    STUDIO_FLOOR_RGB1,
+    STUDIO_FLOOR_RGB2,
+    add_studio_sky,
+)
 
 
 @dataclass(frozen=True)
@@ -66,7 +71,7 @@ class SharedWorld:
         self,
         instances: tuple[RobotInstanceConfig, ...],
         *,
-        timestep: float = 0.002,
+        timestep: float = DEFAULT_TIMESTEP,
         control_hz: float = 30.0,
         add_floor: bool = True,
         shared_attach: Callable[[str, Any], None] | None = None,

@@ -34,7 +34,7 @@ Each instance has an ID, robot adapter, model path and world transform, runs at 
 starts idle. Selecting an instance only changes which one receives keyboard commands; reset
 and pause affect the whole world.
 
-**No desktop window.** On a server or container, pass only `--serve`. The host runs until
+**Servers and containers.** The host needs no display. It runs until
 `Ctrl+C` or `SIGTERM`. Use `MUJOCO_GL=osmesa` when there is no GPU or EGL device. The host has
 no authentication: binding it to a non-loopback address lets anything that can reach the port
 send control commands, so keep it on a private network or behind an authenticated tunnel.

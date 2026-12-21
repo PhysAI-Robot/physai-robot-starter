@@ -111,20 +111,18 @@ class IsaacEnvConfig:
     camera_resolution: str = DEFAULT_CAMERA_RESOLUTION
     physics_variant: str = "physx"
     control_hz: float = 30.0
-    # None: the scene's MuJoCo timestep (1 / timestep, 600 Hz for 1/600 s, so 20 substeps per 30 Hz control
-    # step as on Newton and Genesis), so one `world.timestep` moves all four engines. A number overrides it.
+    # None: the scene's MuJoCo timestep (`DEFAULT_TIMESTEP` unless the manifest sets one), as on Newton and Genesis.
+    # A number overrides it.
     physics_hz: float | None = None
     # The MJCF's armature, joint friction and passive damping on the PhysX joints, which neither importer applies
     # (`sim.isaac.description.apply_joint_model`). False is the engine default (all three 0), for a run beside it.
     apply_mjcf_joint_model: bool = True
     # Which collision meshes exist: the MJCF's geoms that never collide (`contype` and `conaffinity` both 0: the
-    # whole base) have no collider in the stage, as in MuJoCo (`sim.isaac.description.apply_mjcf_collision`). The
-    # importer gives every link a collider, and the base then pressed 2.5 mm into the floor and was pushed up and
-    # tilted. False keeps the importer's colliders, which is the engine default.
+    # whole base) have no collider in the stage, as in MuJoCo (`sim.isaac.description.apply_mjcf_collision`).
+    # False keeps the importer's colliders, which is the engine default (docs/DECISIONS.md, D).
     apply_mjcf_collision: bool = True
-    # The articulation's PhysX solver iteration counts (TGS). None leaves PhysX's default (32 position, 1 velocity),
-    # which the SO-101 runs: with its base collider off no probe needs other counts (docs/DECISIONS.md, D). The
-    # ViperX 300 S sets its own.
+    # The articulation's PhysX solver iteration counts (TGS). None leaves PhysX's default, which the SO-101 runs
+    # (docs/DECISIONS.md, D). The ViperX 300 S sets its own.
     articulation_position_iterations: int | None = None
     articulation_velocity_iterations: int | None = None
     render: bool = True

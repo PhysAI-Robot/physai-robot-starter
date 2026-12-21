@@ -172,7 +172,7 @@ Every script builds its parser with `scripts/_cli.py:new_parser` (the first docs
 | `--manifest` | Session manifest whose robot, scene and settings the script uses (default: the SO-101 single-cube session; `run_ros2_sim.py` has none) | the run, evaluation and robot-driving scripts, and `export_scene.py` |
 | `--sim`, `--render` | Override the manifest's physics engine; the engine that draws the cameras (default: the physics engine's own) | `run_sim.py`, `eval_policy.py` (`--sim` also `sweep_difficulty.py`) |
 | `--policy`, `--policy-arg`, `--checkpoint` | Policy to run, a constructor option as `KEY=VALUE` (repeatable), a checkpoint directory or `hf:<owner>/<repo>/<subfolder>` | `run_sim.py`, `eval_policy.py`, `sweep_difficulty.py` |
-| `--seed`, `--episodes`, `--max-steps` | Seed of the first episode (episode N uses seed + N), number of episodes, episode length in control steps (default: the manifest's) | `run_sim.py`, the evaluation scripts (`plan_task.py` takes `--seed` and `--max-steps`, `teleop_keyboard.py` `--seed`) |
+| `--seed`, `--episodes`, `--max-steps` | Seed of the first episode (episode N uses seed + N), number of episodes, episode length in control steps (default: the manifest's) | `run_sim.py`, the evaluation scripts (`plan_task.py` takes `--seed` and `--max-steps`) |
 | `--camera-res` | Camera render resolution | `run_sim.py`, `eval_policy.py` |
 | `--out`, `--json` | Where to write the outputs (a directory or file); a machine-readable result file | evaluation, report and benchmark scripts |
 | `--video` | Write a video per episode (`all`, `failures` or `successes`) | `run_sim.py`, `eval_policy.py` |

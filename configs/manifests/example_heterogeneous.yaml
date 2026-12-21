@@ -7,7 +7,6 @@
 schema_version: 1
 
 world:
-  timestep: 0.002
   control_hz: 30.0
   add_floor: true
 

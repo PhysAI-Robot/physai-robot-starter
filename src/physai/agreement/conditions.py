@@ -18,11 +18,15 @@ from typing import Any
 
 from ..config import load_manifest
 from ..config.compat import with_overrides
+from ..sim.mujoco.scenes.common import DEFAULT_TIMESTEP
 
 # MuJoCo's own timestep (mujoco.MjOption's default), which Newton and Genesis follow in this repository.
 MUJOCO_DEFAULT_TIMESTEP = 0.002
-# What PhysX steps at when nothing sets it.
+# What PhysX steps at when nothing sets it, and the articulation solver counts it uses when none are authored.
 PHYSX_DEFAULT_HZ = 60.0
+PHYSX_DEFAULT_ITERATIONS = (32, 1)
+# The control rate of every manifest in the repository.
+CONTROL_HZ = 30.0
 # Robots whose Isaac Sim env has the `apply_mjcf_collision` switch. The ViperX 300 S needs none: its base collides
 # in the MJCF as well, so the importer's collider is the MJCF's.
 MJCF_COLLISION_ROBOTS = ("so101",)
@@ -92,25 +96,39 @@ NOT_REPRODUCIBLE = (
 )
 
 
+def _substeps(timestep: float) -> int:
+    return round(1.0 / (CONTROL_HZ * timestep))
+
+
+def _isaac_solver(config: Any) -> str:
+    counts = (
+        config.articulation_position_iterations,
+        config.articulation_velocity_iterations,
+    )
+    if counts == (None, None):
+        position, velocity = PHYSX_DEFAULT_ITERATIONS
+        return f"PhysX's own articulation solver counts (TGS, {position} position and {velocity} velocity)"
+    return f"TGS with {counts[0]} position and {counts[1]} velocity articulation iterations"
+
+
 def meaning(condition: str, engine: str, robot: str) -> str:
     """What the condition sets for one engine, in words, for the report."""
     if condition == "matched_by_model":
+        from ..robots.registry import create_env_config
+
+        config = create_env_config(robot, simulator="isaac")
+        shared = f"Timestep: 1/{round(1 / DEFAULT_TIMESTEP)} s (shared), {_substeps(DEFAULT_TIMESTEP)} substeps"
         isaac_rate = (
-            "a pinned 60 Hz (the one exception, docs/DECISIONS.md, D)"
-            if robot == "viperx300s"
-            else "the shared 1/600 s"
-        )
-        isaac_solver = (
-            "TGS with 4 position and 0 velocity articulation iterations"
-            if robot == "viperx300s"
-            else "PhysX's own articulation solver counts (TGS, 32 position and 1 velocity)"
+            f"a pinned {config.physics_hz:g} Hz (the one exception, docs/DECISIONS.md, D)"
+            if config.physics_hz and config.physics_hz != 1 / DEFAULT_TIMESTEP
+            else f"the shared 1/{round(1 / DEFAULT_TIMESTEP)} s"
         )
         return {
-            "mujoco": "Timestep: 1/600 s (shared), 20 substeps; CPU; the description's solver options.",
-            "newton": "Timestep: 1/600 s (shared), 20 substeps; GPU; the description's solver options.",
-            "genesis": "Timestep: 1/600 s (shared), 20 substeps; GPU; the description's solver options.",
+            "mujoco": f"{shared}; CPU; the description's solver options.",
+            "newton": f"{shared}; GPU; the description's solver options.",
+            "genesis": f"{shared}; GPU; the description's solver options.",
             "isaac": f"Timestep: {isaac_rate}; PhysX on the CPU; the MJCF joint model applied; "
-            f"{isaac_solver}; link velocities zeroed at reset"
+            f"{_isaac_solver(config)}; link velocities zeroed at reset"
             + (
                 "; no collider on a mesh the MJCF never collides (the base)."
                 if robot in MJCF_COLLISION_ROBOTS
@@ -118,12 +136,17 @@ def meaning(condition: str, engine: str, robot: str) -> str:
             ),
         }[engine]
     if condition == "engine_defaults":
+        from ..robots.registry import create_env_config
+
+        step = f"{MUJOCO_DEFAULT_TIMESTEP * 1000:g} ms"
+        substeps = _substeps(MUJOCO_DEFAULT_TIMESTEP)
+        position, velocity = PHYSX_DEFAULT_ITERATIONS
         return {
-            "mujoco": "Timestep: 2 ms (MuJoCo's default), 17 substeps of a 30 Hz control step; the rest as the repository.",
-            "newton": "Timestep: 2 ms (MuJoCo's default, which Newton follows), 17 substeps; the rest as the repository.",
-            "genesis": "Timestep: 2 ms (MuJoCo's default, which Genesis follows), 17 substeps; the rest as the repository.",
-            "isaac": "60 Hz (PhysX's default step), the MJCF joint model off (armature, joint friction and damping 0), "
-            "PhysX's own articulation solver counts (TGS, 32 position and 1 velocity); link velocities still zeroed at reset"
+            "mujoco": f"Timestep: {step} (MuJoCo's default), {substeps} substeps of a {CONTROL_HZ:g} Hz control step; the rest as the repository.",
+            "newton": f"Timestep: {step} (MuJoCo's default, which Newton follows), {substeps} substeps; the rest as the repository.",
+            "genesis": f"Timestep: {step} (MuJoCo's default, which Genesis follows), {substeps} substeps; the rest as the repository.",
+            "isaac": f"{PHYSX_DEFAULT_HZ:g} Hz (PhysX's default step), the MJCF joint model off (armature, joint friction and damping 0), "
+            f"PhysX's own articulation solver counts (TGS, {position} position and {velocity} velocity); link velocities still zeroed at reset"
             + (
                 "; the importer's colliders kept, base included."
                 if robot in MJCF_COLLISION_ROBOTS

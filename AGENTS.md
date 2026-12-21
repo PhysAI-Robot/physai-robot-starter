@@ -17,6 +17,8 @@ Keep each document focused on one audience:
   edit it in place (git history keeps the old text).
 - `docs/ROBOT_RUNBOOKS.md` and `docs/WEB_VIEWER_RUNBOOK.md` are the operational
   runbooks for the robots and the browser viewer.
+- `docs/BENCHMARK.md` is the measured cost per step on each engine and the agreement
+  table; the benchmark machine is recorded only there.
 - `research/` is a separate checkout (a research plugin such as
   `physai-study-01`), not part of this repository. Each research repository
   documents its own setup, commands and results in its README. Detailed research

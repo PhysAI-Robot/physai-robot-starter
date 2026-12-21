@@ -93,12 +93,13 @@ def test_robot_config_and_scene_overrides_become_typed_values(tmp_path):
 
 def test_a_world_block_or_several_robots_make_a_shared_world(tmp_path):
     from physai.config import SessionWorldConfig, load_manifest
+    from physai.sim.mujoco.scenes.common import DEFAULT_TIMESTEP
 
     data = _base_manifest(world={"control_hz": 20, "add_floor": False})
     data["robots"][0]["model"] = "assets/so101/so101_new_calib_camera.xml"
     manifest = load_manifest(_write(tmp_path, data))
     assert manifest.world == SessionWorldConfig(
-        timestep=0.002, control_hz=20.0, add_floor=False
+        timestep=DEFAULT_TIMESTEP, control_hz=20.0, add_floor=False
     )
     assert manifest.robots[0].model.is_absolute()
 

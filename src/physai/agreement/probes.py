@@ -3,8 +3,8 @@
 Levels, in the order of docs/DECISIONS.md, J: the model, free motion, the first observation after
 reset, a cube resting on the table, a cube held by the gripper, and the cost of a step. Each probe
 takes the robot's raw env and returns a JSON-able result and, where samples matter, arrays.
-A probe measures; it sets nothing. Setting seeds are 900-999 (the held-cube probe keeps the seeds
-0-2 the earlier measurements used); the test seeds 10000-10099 are never used.
+A probe measures; it sets nothing. Setting seeds are 900-999 (the held-cube probe uses seeds
+0-2); the test seeds 10000-10099 are never used.
 """
 
 from __future__ import annotations

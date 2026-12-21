@@ -125,11 +125,10 @@ sim_overrides:
       # The pads render in the web viewer (a group-3 box drawn by its rgba)
       # so their fit can be checked by eye; MuJoCo camera renders skip
       # group 3, so dataset images are unaffected. Alpha 0 hides it without
-      # touching contact behavior. The solref time constant was at the
-      # stability floor (2 x timestep) at the old 2 ms step: a stiffer direct
-      # solref threw the cube out of the grasp or blew up the arm. At 1/600 s
-      # the floor is 3.33 ms and this value is kept (nothing was tuned). The
-      # high impedance (solimp) is the safe remaining lever.
+      # touching contact behavior. The solref time constant (4 ms) must stay
+      # above the stability floor of 2 x timestep (3.33 ms at 1/600 s): a
+      # stiffer direct solref throws the cube out of the grasp or blows up the
+      # arm. The high impedance (solimp) is the safe remaining lever.
       rgba: [0.95, 0.6, 0.1, 0.6]
       condim: 4
       solimp: [0.99, 0.999, 0.001, 0.5, 2.0]

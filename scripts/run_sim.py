@@ -105,7 +105,7 @@ def parse_args(
         "--serve",
         action="store_true",
         help="run the simulation and serve it to the web viewer (open the printed "
-        "URL in a browser); no desktop window is opened",
+        "URL in a browser)",
     )
     ap.add_argument("--host", default="127.0.0.1", help="web host bind address")
     ap.add_argument("--port", type=int, default=8000, help="web host port")

@@ -34,6 +34,19 @@ def make_world() -> SharedWorld:
     )
 
 
+def test_a_shared_world_steps_at_the_shared_timestep_with_an_exact_control_period():
+    world = SharedWorld(
+        (RobotInstanceConfig("arm_1", SO101_MODEL, "so101"),),
+        shared_attach=shared_attach,
+    )
+
+    assert world.model.opt.timestep == pytest.approx(1 / 600)
+    assert world.n_substeps == 20
+    assert world.n_substeps * world.model.opt.timestep == pytest.approx(
+        1 / world.control_hz
+    )
+
+
 def test_instances_share_one_model_and_clock_and_their_controls_are_isolated():
     world = make_world()
 

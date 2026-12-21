@@ -40,7 +40,7 @@ Schema (YAML)::
     backend: direct                  # direct | ros2_sim | ros2_real
 
     world:                           # optional; present = one shared world
-      timestep: 0.002
+      timestep: 0.001667             # default: the shared 1/600 s
       control_hz: 30.0
       add_floor: true
 
@@ -109,7 +109,7 @@ from ..plugins import load_plugins
 from ..policy.registry import available_policies, policy_traits
 from ..robots.registry import available_robots, available_simulators, robot_kind
 from ..sim.mujoco.domain_randomization import DomainRandomizationConfig
-from ..sim.mujoco.scenes.common import REPO_ROOT
+from ..sim.mujoco.scenes.common import DEFAULT_TIMESTEP, REPO_ROOT
 from ..sim.mujoco.scenes.registry import get_scene_definition
 from ..tasks.registry import available_tasks
 
@@ -214,7 +214,7 @@ class SessionSceneConfig:
 class SessionWorldConfig:
     """Settings of a shared MuJoCo world: one model, one clock, N robots."""
 
-    timestep: float = 0.002
+    timestep: float = DEFAULT_TIMESTEP
     control_hz: float = 30.0
     add_floor: bool = True
 
@@ -482,7 +482,7 @@ def _parse_world(data: Any, source: Path) -> SessionWorldConfig | None:
     if not isinstance(data, dict):
         raise ValueError(f"{source}: manifest field 'world' must be a mapping")
     world = SessionWorldConfig(
-        timestep=float(data.get("timestep", 0.002)),
+        timestep=float(data.get("timestep", DEFAULT_TIMESTEP)),
         control_hz=float(data.get("control_hz", 30.0)),
         add_floor=data.get("add_floor", True),
     )

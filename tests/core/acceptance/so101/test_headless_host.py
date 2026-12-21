@@ -56,7 +56,7 @@ def wait_until_serving(base: str, process: subprocess.Popen, timeout: float) -> 
     raise AssertionError(f"host did not start serving within {timeout:.0f}s")
 
 
-def test_headless_host_serves_the_web_viewer_without_a_desktop_window():
+def test_headless_host_serves_the_web_viewer():
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     command = [

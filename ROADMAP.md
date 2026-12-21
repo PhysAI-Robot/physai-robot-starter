@@ -11,7 +11,7 @@ Simulation only for now; no hardware work is planned.
 In order:
 
 - [ ] Isaac Sim: pick-and-place parity test against MuJoCo.
-- [ ] Basic physics tests on all four engines (cube drop, cube slide).
+- [ ] Physics agreement on all four engines: the model, free motion, a resting cube and a held cube are measured by `scripts/agreement_report.py`; a sliding probe (a pushed cube), the task-outcome level and the rendered-image level are not.
 - [ ] Push-T on MuJoCo and one other engine.
 - [ ] Push-T on the remaining engines.
 - [ ] Sorting on Newton, Genesis World and Isaac Sim.
@@ -66,11 +66,14 @@ A task joins the framework with its agreement check on every engine ([DECISIONS.
 ## Viewer and tooling
 
 - [x] Browser viewer ([runbook](docs/WEB_VIEWER_RUNBOOK.md)), video recording, camera comparison across engines.
+- [ ] Browser viewer, single-step on a live session (it has pause and, for recordings, a scrubber).
+- [ ] Browser viewer, a simulation speed for a live session.
+- [ ] Browser viewer, toggles for contacts and forces, joint axes and wireframe.
+- [ ] Browser viewer, dragging a body with the mouse.
 
 ## Not planned
 
 - New ROS2 and TurtleBot4 features (both are maintained only).
-- New web viewer features.
 - Model-backed planners and VLA policies.
 - RL training hooks.
 - Parallel episode generation.

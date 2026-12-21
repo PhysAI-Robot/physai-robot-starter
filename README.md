@@ -102,7 +102,7 @@ A run is described by a manifest in `configs/manifests/` (seed, scene, robots, p
 simulator); `--seed`, `--max-steps` and `--camera-res` override it. Without `--policy`, serve
 mode holds the current pose so you can jog the robot from the keyboard. The
 [web viewer runbook](docs/WEB_VIEWER_RUNBOOK.md) covers controls, recording and playback,
-and troubleshooting (including WSL2 and dual-GPU Windows).
+and troubleshooting (including dual-GPU Windows).
 
 | Script | Use it to |
 | --- | --- |
@@ -142,23 +142,21 @@ uv run python scripts/agreement_report.py --engines isaac --probes free_motion -
 ```
 
 For the manifest's robot the command runs physics probes on each engine: the model (forward kinematics, masses,
-inertias, joint limits, drive gains, camera poses), free motion (one long joint trajectory), the first observation
-after `reset()`, a cube resting on the table for 10 s and a cube held by the gripper for 30 s. The cost of a physics
-step comes from the free-motion run. Each probe runs twice, each run in a fresh process (20 s before it, 60 s before an
-Isaac Sim run: `--pause`, `--isaac-pause`), so the difference between the two is the noise a gap is read against. The
-conditions are `engine_defaults` (what the repository can still leave at the engines' own values), `matched_by_model`
-(the repository defaults) and `calibrated` (reserved, shown as not run); [decision J](docs/DECISIONS.md#j-what-the-framework-guarantees-and-which-tasks-belong-in-it)
-says what each is for.
+inertias, joint limits, drive gains, camera poses), free motion (one long joint trajectory, which also gives the cost of a
+physics step), the first observation after `reset()`, a cube resting on the table for 10 s and a cube held by the gripper for
+30 s. Each probe runs twice, each run in a fresh process, so the difference between the two is the noise a gap is read
+against. The conditions are `engine_defaults` (what the repository can still leave at the engines' own values),
+`matched_by_model` (the repository defaults) and `calibrated` (reserved, shown as not run);
+[decision J](docs/DECISIONS.md#j-what-the-framework-guarantees-and-which-tasks-belong-in-it) says what each is for.
 
-It writes `report.md`, `report.json` and one JSON file per run (plus the free-motion samples) to
-`outputs/agreement/<robot>` (git-ignored; `--out` moves it). The Markdown has an overview of one number per level,
-and per condition the settings every engine ran with (read back from the engine: timestep, substeps, control period,
-devices, joint model, collision meshes, solver), then a table per level: each engine's number against MuJoCo's with the engine's own
-repeat beside it. A pair that does not share its timestep, as the ViperX 300 S on Isaac Sim (pinned to 60 Hz) does not,
-carries `(!)` and its reason; the free-motion gaps leave out the first 125 samples (4.2 s). Sliding contact (a pushed
-cube) has no probe and is listed as not covered. `--quick` shortens the trajectory, uses one seed, one run and a 5 s
-hold: a smoke test, not a report. Runs already stored are skipped; `--force` runs them again and `--report-only`
-rebuilds the tables. Isaac Sim needs its EULA accepted, as for any Isaac Sim run.
+It writes `report.md`, `report.json` and one JSON file per run to `outputs/agreement/<robot>` (git-ignored; `--out` moves
+it): an overview of one number per level, per condition the settings every engine ran with (read back from the engine), and
+a table per level with each engine's number against MuJoCo's and its own repeat beside it. A pair that does not share its
+timestep carries `(!)` and its reason, and the free-motion gaps leave out the first 125 samples (4.2 s). Sliding contact (a
+pushed cube) has no probe and is listed as not covered. `--quick` is a smoke test, not a report; runs already stored are
+skipped (`--force` runs them again, `--report-only` rebuilds the tables); `--help` lists the pauses between runs. Isaac Sim
+needs its EULA accepted, as for any Isaac Sim run. A measured report is in
+[BENCHMARK.md](docs/BENCHMARK.md#agreement-between-the-engines).
 
 ## Supported robots
 
@@ -187,7 +185,7 @@ finally:
 ## Engines, ROS2, Docker
 
 - **Engines.** MuJoCo and Newton come with `uv sync` (Newton needs an NVIDIA GPU and is pinned to the version Isaac Sim
-  6.2.0.0 pins, so one environment holds all four); Isaac Sim and Genesis World are the extras `isaac` and `genesis`
+  pins, so one environment holds all four); Isaac Sim and Genesis World are the extras `isaac` and `genesis`
   (`uv sync --extra isaac`, `uv sync --extra genesis`). `--sim` picks the physics and `--render` the camera renderer, in
   any pairing, for example `uv run python scripts/run_sim.py --sim newton --render isaac --policy demo --video`.
   The first Newton or Genesis run compiles kernels (a few minutes, cached after). The web viewer's camera panels

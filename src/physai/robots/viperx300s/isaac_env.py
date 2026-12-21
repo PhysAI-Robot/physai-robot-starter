@@ -88,17 +88,11 @@ class ViperX300SIsaacEnvConfig(IsaacEnvConfig):
     )
     cameras: tuple[str, ...] = ("front", "wrist")
     max_steps: int = 600
-    # Pinned to 60 Hz, not the scene's timestep, on purpose. At 600 Hz with PhysX's default articulation solver the
-    # waist settles off its command by 0.12 rad with nothing moving (0.0013 rad at 60 Hz), a contact-related effect
-    # that grows as 1/dt^2. With the solver settings below (4 position, 0 velocity iterations) it holds within 4 mrad,
-    # but test_held_cube[viperx300s-isaac] at 600 Hz still fails on seed 0, the first episode of a fresh process
-    # (the cube slides 42 mm; the same cell passes after a hold and two picks). The cause is not found
-    # (docs/DECISIONS.md, D).
+    # Pinned to 60 Hz, not the scene's timestep: at 600 Hz test_held_cube[viperx300s-isaac] fails on seed 0, the
+    # first episode of a fresh process (docs/DECISIONS.md, D).
     physics_hz: float | None = 60.0
-    # The articulation's PhysX solver counts (TGS). With PhysX's default (32 position, 1 velocity) the waist settles
-    # off its command by an offset that grows as 1/dt^2, and 4 and 0 remove it. Not re-measured with the defaults
-    # since the SO-101's base collider was switched off; the ViperX's base collider is the MJCF's, so that switch
-    # does not apply to it (docs/DECISIONS.md, D).
+    # The articulation's PhysX solver counts (TGS), chosen against PhysX's default (32 and 1), under which the
+    # waist settles off its command (docs/DECISIONS.md, D).
     articulation_position_iterations: int | None = 4
     articulation_velocity_iterations: int | None = 0
     # None keeps the MJCF's own +-35 N finger force limit (the SO-101's 0.3 is its units).

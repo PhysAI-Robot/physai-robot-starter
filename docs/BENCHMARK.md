@@ -3,8 +3,7 @@
 The same SO-101 episode on each of the four simulators, each drawing its cameras with its own
 renderer. Times are milliseconds per control step, with two 320x240 cameras (front and wrist)
 rendered every step. Lower is better. **Each row is a single run** (one process per simulator, 300 steps, the
-first 30 dropped), not the median of several as in earlier versions of this file, so differences of a few percent
-between rows or between versions are inside the run-to-run spread.
+first 30 dropped), so differences of a few percent between rows are inside the run-to-run spread.
 
 | Simulator | Physics device | Renderer and device | Physics substeps per control step | Physics (ms) | Rendering (ms) | Total `env.step` (ms) | Peak VRAM (MiB) |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -22,11 +21,7 @@ All four simulators step physics at 600 Hz (1/600 s), so 20 substeps make one 33
 
 ## Setup
 
-- **Hardware:** Razer Blade 15 laptop (the machine reports "Blade 15 Base Model (Early 2021)") with a Full HD
-  144 Hz display, Intel Core i7-10750H, 16 GB RAM, NVIDIA GeForce RTX 3060 Laptop GPU (6 GB), on AC power.
-- **Software:** Windows 11 Home (build 26300), NVIDIA driver 617.42, Python 3.12.9, Warp 1.18.0 (Isaac Sim's
-  process loads its own Warp 1.17.0), mujoco-warp 3.12.0, PyTorch 2.11.0 (CUDA 12.8), and the simulator versions
-  in the table.
+- **Hardware:** Intel Core i7-10750H, 16 GB RAM, NVIDIA GeForce RTX 3060 Laptop GPU (6 GB), Windows 11 build 26300, NVIDIA driver 617.42
 - **Date:** 2026-12-19.
 
 ## Reproduce
@@ -68,26 +63,46 @@ print timings; the numbers above were taken with wall-clock timers wrapped aroun
   the solvers, contact models and renderers differ (path tracing, ray tracing, rasterization), so the
   times compare what each simulator costs in this project, not the cost of an identical computation.
 - Isaac Sim's physics cost is mostly a fixed overhead of about 5.7 ms per `SimulationManager.step()` call, so
-  it grows with the number of substeps and not with the size of the timestep: about 13 ms for 2 substeps (60 Hz,
-  measured earlier with three runs) and 116 ms for 20 (600 Hz) with the two cameras rendering. Without cameras the
-  same 20 calls take about 68 ms.
+  it grows with the number of substeps and not with the size of the timestep: about 13 ms for 2 substeps (60 Hz)
+  and 116 ms for 20 (600 Hz) with the two cameras rendering. Without cameras the same 20 calls take about 68 ms.
 - **The ViperX 300 S on Isaac Sim runs at 60 Hz, not at the shared timestep, so it is not comparable with this
-  table**, and nothing in this table is a ViperX 300 S number. With PhysX's default articulation solver its waist
-  settles off the command by an offset that grows as 1/dt^2 (0.0013 rad at 60 Hz, 0.12 rad at 600 Hz); with the
-  solver settings now in use (4 position and 0 velocity iterations) the offset is gone, but its held-cube test still
-  fails at 600 Hz on one seed, and the cause is not found ([DECISIONS.md](DECISIONS.md), D). The ViperX 300 S on the
-  other three simulators uses the shared 1/600 s.
-- How closely the engines agree on the physics (not what a step costs) is a different measurement:
-  `scripts/agreement_report.py` ([DECISIONS.md](DECISIONS.md), J), which also records the cost of a physics step
-  in the same runs that measure free motion.
-- Isaac Sim's joints carry the armature, joint friction and passive damping of the MJCF (neither importer applies
-  them); this is on by default (`IsaacEnvConfig.apply_mjcf_joint_model`) and was on for the Isaac Sim row. It did
-  not change the cost (98.0 ms of physics against 99.5 ms in the earlier table, both at the old 17 substeps, one run
-  against three), and it can be switched off to run the engine default. The Isaac Sim row was taken before the
-  articulation solver settings above (4 position and 0 velocity iterations, which the SO-101 ran then and the ViperX 300 S runs; the SO-101 now runs PhysX's defaults again, as in the row); a second run with them
-  gave 114.8 ms of physics, 114.1 ms of rendering and 231.3 ms in total (116.3 / 113.8 / 232.3 in the table), so
-  the row is unchanged.
-- Isaac Sim's SO-101 has no collider on the base, as in the MJCF (`IsaacEnvConfig.apply_mjcf_collision`, on by default;
-  [DECISIONS.md](DECISIONS.md), D). The cost of physics per control step at 1/600 s without cameras, from the same probe of the agreement report,
-  was 72.8 ms with it and 66.9 and 72.4 ms without it in two sessions: the spread between sessions (6 ms) is larger than
-  the difference, so no change in cost is claimed or ruled out.
+  table**, and nothing in this table is a ViperX 300 S number ([DECISIONS.md](DECISIONS.md), D). On the other three
+  simulators it uses the shared 1/600 s.
+- The Isaac Sim row has the SO-101's importer base collider and PhysX's default solver counts. Dropping the collider
+  where the MJCF has none ([DECISIONS.md](DECISIONS.md), D) did not change the cost of physics at 1/600 s without
+  cameras measurably: 72.8 ms with it and 66.9 and 72.4 ms without it in two sessions, a spread between sessions
+  (6 ms) larger than the difference.
+
+## Agreement between the engines
+
+The SO-101 on each engine against MuJoCo, from `scripts/agreement_report.py` ([README](../README.md#agreement-between-the-engines)),
+condition "matched by model" ([DECISIONS.md](DECISIONS.md), J): every engine at 1/600 s with 20 substeps per 30 Hz control step
+(a control period of exactly 1/30 s); Isaac Sim with PhysX on the CPU, the MJCF joint model, no collider on the base and PhysX's
+default solver counts. No camera is rendered, so these are not the table above. Isaac Sim and MuJoCo: commit 0d3d684 (working
+tree with uncommitted changes that do not touch their physics), 2026-12-22. **The Newton and Genesis columns are from the
+earlier measurement of 2026-12-21 (commit 362d021, working tree modified)**, not rerun: their code has not changed since.
+
+| Level | MuJoCo | Newton (earlier measurement) | Genesis (earlier measurement) | Isaac Sim |
+| --- | ---: | ---: | ---: | ---: |
+| Model: base pose difference (um, urad) | reference | 0, 0 | 0, 0 | 0.064, 0.864 |
+| Free motion: pooled RMS against MuJoCo (mrad) | reference | 0.175 | 0.090 | 0.361 |
+| First observation: largest distance from HOME (mrad) | 0.000 | 0.000 | 0.000 | 0.532 |
+| Resting cube: dz against MuJoCo, mean of seeds 900-902 (mm) | reference | +0.0178 | +0.0907 | +0.1256 |
+| Held cube: largest creep in 30 s, seeds 0-2 (mm) | 0.008 | 0.726 | 0.221 | 0.0001 |
+
+Isaac Sim's difference between its two runs of each probe is 0 at every level (the runs are bit-identical); the other
+engines' repeats are in the report (at most 0.04 mm in the held-cube creep of Newton).
+
+- **Model**: the engine's forward kinematics, masses, joint limits, gains and camera poses read from the running model against
+  MuJoCo's; the base pose is the one that shows whether the robot stands where it was authored.
+- **Free motion**: one long all-joint trajectory without contact; the pooled RMS of the joint difference against MuJoCo from the
+  125th sample on (the first 4.2 s hold the move from HOME to the base pose).
+- **First observation**: how far the arm is from HOME in the first observation after `reset()`, which shows whether an episode
+  starts from rest.
+- **Resting cube**: where a cube resting on the table for 10 s ends, against MuJoCo; the height difference is the contact's
+  penetration, which each engine settles differently.
+- **Held cube**: how far the cube creeps in the gripper over 30 s of holding after a scripted lift; it should not creep.
+
+Not covered: sliding contact (a pushed cube), the task outcome and the rendered image. In the same runs Isaac Sim lifts the
+cube 54, 61 and 50 steps earlier than MuJoCo on seeds 0-2, mostly because its observations carry no `ee_pose`
+([DECISIONS.md](DECISIONS.md), D), so `lifted_at` is not a comparison between engines.

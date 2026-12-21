@@ -3,9 +3,8 @@ USD stage: import the URDF, select a physics variant, and layer the
 robot's own frames, cameras, contact-pad friction, and actuator gains on
 top — the Isaac analogue of `sim.mujoco.scenes.common.apply_description`.
 
-Findings this module encodes, verified against Isaac Sim 6.1.0.0 on an
-RTX 3060 (there is no public spec for
-most of this, so treat the version pin as load-bearing):
+Findings this module encodes (there is no public spec for most of this, so treat
+the version pin in pyproject.toml as load-bearing; a note names the release it was seen on):
 
 - `isaacsim.asset.importer.urdf.{URDFImporter, URDFImporterConfig}` is the
   stable Python import API (`omni.kit.commands`' "URDFParseAndImportFile"
@@ -27,7 +26,7 @@ most of this, so treat the version pin as load-bearing):
   values are MJCF body names, so this module normalizes them for the USD
   side instead of the description needing two names per part.
 - A robot with no URDF (`urdf: ""`) is imported from its MJCF with Isaac's own
-  `isaacsim.asset.importer.mjcf` (verified on the ViperX 300 S ViperX 300 S). That
+  `isaacsim.asset.importer.mjcf` (used for the ViperX 300 S). That
   importer names each link prim after its MJCF body (no "_link" suffix), leaves
   the same unselected `Physics` variant set, applies the MJCF joint limits and
   `maxForce` (from `forcerange`), but not the armature, the joint friction (`frictionloss`)
@@ -573,9 +572,9 @@ def apply_articulation_solver(
     """Author the articulation's solver iteration counts (`PhysxArticulationAPI` on its root).
 
     Neither importer applies that API, so without this the counts are PhysX's schema defaults
-    (32 position, 1 velocity). Under TGS a velocity iteration of the articulation adds a spurious
-    velocity to the drive and the waist of a soft arm settles off its command by an offset that grows
-    as 1/dt^2 (docs/DECISIONS.md, D). `None` leaves a count unauthored (the PhysX default).
+    (32 position, 1 velocity). With those defaults the ViperX 300 S's waist settles off its command
+    by an offset that grows as 1/dt^2; the mechanism is not known (docs/DECISIONS.md, D).
+    `None` leaves a count unauthored (the PhysX default).
     """
     from pxr import PhysxSchema, Usd, UsdPhysics
 

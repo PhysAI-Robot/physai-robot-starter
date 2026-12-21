@@ -64,8 +64,8 @@ def test_the_mjcf_joint_model_is_applied_to_every_joint(env):
 def test_the_articulation_solver_settings_reach_physx_and_the_waist_holds_home_at_600_hz(
     env,
 ):
-    """At the shared 600 Hz (the env is pinned to 60 Hz by default). With PhysX's default solver (a velocity iteration) the waist settled
-    0.12 rad off its command here; with 0 velocity iterations it holds within 5 mrad (docs/DECISIONS.md, D)."""
+    """At the shared 600 Hz (the env is pinned to 60 Hz by default) the waist holds within 5 mrad of its command
+    with the env's solver counts; PhysX's default counts left it 0.12 rad off (docs/DECISIONS.md, D)."""
     import numpy as np
 
     from physai.contracts import Action, GripperCommand
