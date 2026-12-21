@@ -38,6 +38,3 @@ robots:
       # Distance from the base: drops the near-base hole and the far corners.
       spawn_radius_range: [0.16, 0.255]
       min_cube_target_distance: 0.08
-
-viewer:
-  mode: none

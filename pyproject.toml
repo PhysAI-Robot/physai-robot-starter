@@ -15,8 +15,7 @@ dependencies = [
     "imageio-ffmpeg>=0.6.0",
     "PyYAML>=6.0",
     # The browser viewer (physai.web, --serve). Base, not a "web" extra:
-    # --viewer needs neither this nor an extra (mujoco.viewer ships with
-    # mujoco above), and folding it in here means it is never a choice
+    # Folding it in here means it is never a choice
     # someone has to make against `isaac` below (isaacsim-kernel pins
     # uvicorn==0.29.0 exactly; the >=0.29 floor here is deliberately loose
     # so that pin is a valid resolution, not a conflict, when isaac is

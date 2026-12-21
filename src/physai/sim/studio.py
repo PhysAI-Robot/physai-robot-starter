@@ -10,8 +10,8 @@ from __future__ import annotations
 
 # Matches the web viewer's Three.js scene background exactly
 # (`scene.background = new THREE.Color(0xdfe6e2)` in
-# src/physai/web/static/js/scene.js), so a render (the native viewer's free
-# camera, a captured camera frame, an exported video) and the browser viewer
+# src/physai/web/static/js/scene.js), so a render (a captured
+# camera frame, an exported video) and the browser viewer
 # show the same background colour instead of a simulator's own default sky.
 STUDIO_SKY_RGB: tuple[float, float, float] = (0.8745, 0.9020, 0.8863)
 

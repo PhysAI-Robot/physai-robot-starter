@@ -150,7 +150,6 @@ INVALID = [
     ),
     ("ros2_real backend", _base_manifest(backend="ros2_real"), "not yet implemented"),
     ("unknown backend", _base_manifest(backend="nope"), "unknown backend"),
-    ("unknown viewer mode", _base_manifest(viewer={"mode": "nope"}), "viewer.mode"),
     ("world robot without a model", _base_manifest(world={}), "need a 'model'"),
     (
         "zero hold steps",

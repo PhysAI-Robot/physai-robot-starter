@@ -29,6 +29,3 @@ robots:
       cube_x_range: [0.16, 0.185]
       # Past 0.255 m from the base the top-down grasp is at the edge of its reach.
       spawn_radius_range: [0.16, 0.255]
-
-viewer:
-  mode: none

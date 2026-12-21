@@ -1,4 +1,4 @@
-"""Run a session and look at it: a quick check, the viewer or web host, a video, a recording.
+"""Run a session and look at it: a quick check, the web viewer, a video, a recording.
 
 For numbers you compare across policies use `eval_policy.py`; both run the session in
 a manifest and stop an episode the same way.
@@ -9,13 +9,11 @@ python scripts/run_sim.py --episodes 5 --seed 0
 python scripts/run_sim.py --video --episodes 5 --seed 0
 python scripts/run_sim.py --record --video     # also save every input as data (outputs/)
 python scripts/run_sim.py --policy constant    # baseline: do nothing
-python scripts/run_sim.py --viewer             # native MuJoCo viewer
-python scripts/run_sim.py --viewer --serve     # native viewer plus shared web host
-python scripts/run_sim.py --serve              # web host only, no desktop window
+python scripts/run_sim.py --serve              # the web viewer: open the printed URL in a browser
 python scripts/run_sim.py --sim isaac --manifest configs/manifests/so101_single_cube_fixed_place.yaml --policy constant
                                                 # the same manifest on Isaac Sim; --video, --record
                                                 # and --serve (web viewer) work as on MuJoCo
-                                                # (no --viewer/--dataset with --serve; needs
+                                                # (no --dataset with --serve; needs
                                                 # isaacsim installed, see README.md; not exercised
                                                 # by this repo's own CI)
 
@@ -29,7 +27,6 @@ from __future__ import annotations
 import argparse
 import signal
 import threading
-import time
 from pathlib import Path
 
 import _bootstrap  # noqa: F401
@@ -88,7 +85,7 @@ def parse_args(
     # is checked after the manifest is loaded (physai.config.compat).
     add_policy(
         ap,
-        help="override the manifest's policy; viewer/serve stays idle unless "
+        help="override the manifest's policy; --serve stays idle unless "
         "this or the manifest names one",
     )
     add_episodes(ap, default=1)
@@ -105,15 +102,10 @@ def parse_args(
         "(episode_NNNNN.npz + meta.json; an existing dataset there is continued)",
     )
     ap.add_argument(
-        "--viewer",
-        action="store_true",
-        help="open MuJoCo's native interactive scene viewer",
-    )
-    ap.add_argument(
         "--serve",
         action="store_true",
-        help="serve the same authoritative simulation to the web viewer; "
-        "without --viewer, this runs with no desktop window",
+        help="run the simulation and serve it to the web viewer (open the printed "
+        "URL in a browser); no desktop window is opened",
     )
     ap.add_argument("--host", default="127.0.0.1", help="web host bind address")
     ap.add_argument("--port", type=int, default=8000, help="web host port")
@@ -154,26 +146,20 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--dataset records browser episodes and needs --serve")
 
     manifest = build_manifest(ap, args)
-    if manifest.world is not None and not (args.viewer or args.serve):
-        ap.error("a shared-world session requires --viewer or --serve")
+    if manifest.world is not None and not args.serve:
+        ap.error("a shared-world session requires --serve")
     if args.dataset and manifest.world is not None:
         ap.error("--dataset is not available with a shared world")
-    if manifest.simulator != "mujoco":
-        if args.viewer:
-            ap.error(
-                f"--viewer is MuJoCo-only; simulator {manifest.simulator!r} "
-                "supports --serve (web viewer) or headless episodes"
-            )
-        if args.serve and args.dataset:
-            ap.error("--dataset is MuJoCo-only")
-    if (args.viewer or args.serve) and manifest.renderer == "genesis":
+    if args.dataset and manifest.simulator != "mujoco":
+        ap.error("--dataset is MuJoCo-only")
+    if args.serve and manifest.renderer == "genesis":
         ap.error(
-            "--render genesis does not work with --viewer or --serve: their cameras "
+            "--render genesis does not work with --serve: the web viewer's cameras "
             "are drawn by MuJoCo. Drop --render genesis, or record with --video"
         )
 
-    if args.viewer or args.serve:
-        return run_viewer(args, manifest)
+    if args.serve:
+        return run_web_host(args, manifest)
     return run_episodes(args, manifest)
 
 
@@ -291,43 +277,37 @@ def serve_on_own_loop(server) -> None:
         loop.close()
 
 
-def run_viewer(args: argparse.Namespace, manifest: SessionManifest) -> int:
-    if args.viewer:
-        import mujoco
-        import mujoco.viewer
+def run_web_host(args: argparse.Namespace, manifest: SessionManifest) -> int:
     host, _session = build_host(args, manifest)
     # Isaac Sim, as the simulator or the renderer, must be driven from the thread
     # that created it, so the host loop takes the main thread.
     isaac = "isaac" in (manifest.simulator, manifest.renderer)
     if not isaac:
         host.start()
-    server = None
-    server_thread = None
-    if args.serve:
-        try:
-            import uvicorn
+    try:
+        import uvicorn
 
-            from physai.web.app import create_app
-        except ImportError as exc:
-            if not isaac:
-                host.stop()
-            raise SystemExit(
-                "fastapi/uvicorn are missing; reinstall with: uv sync"
-            ) from exc
-        server = uvicorn.Server(
-            uvicorn.Config(
-                create_app(host=host),
-                host=args.host,
-                port=args.port,
-                log_level="info",
-            )
+        from physai.web.app import create_app
+    except ImportError as exc:
+        if not isaac:
+            host.stop()
+        raise SystemExit(
+            "fastapi/uvicorn are missing; reinstall with: uv sync"
+        ) from exc
+    server = uvicorn.Server(
+        uvicorn.Config(
+            create_app(host=host),
+            host=args.host,
+            port=args.port,
+            log_level="info",
         )
-        server_thread = threading.Thread(
-            target=serve_on_own_loop if isaac else server.run,
-            args=(server,) if isaac else (),
-            daemon=True,
-        )
-        server_thread.start()
+    )
+    server_thread = threading.Thread(
+        target=serve_on_own_loop if isaac else server.run,
+        args=(server,) if isaac else (),
+        daemon=True,
+    )
+    server_thread.start()
 
     try:
         if isaac:
@@ -337,37 +317,15 @@ def run_viewer(args: argparse.Namespace, manifest: SessionManifest) -> int:
             signal.signal(signal.SIGINT, lambda *_: host.stop())
             signal.signal(signal.SIGTERM, lambda *_: host.stop())
             host.run()
-        elif not args.viewer:
-            # No desktop window: --serve alone runs headless.
-            print(f"Headless host running. Web viewer: http://{args.host}:{args.port}/")
+        else:
+            print(f"Host running. Web viewer: http://{args.host}:{args.port}/")
             print("Press Ctrl+C to stop.")
             wait_for_shutdown()
-        else:
-            print("MuJoCo viewer open. Close the window to exit.")
-            if args.serve:
-                print(f"Web viewer: http://{args.host}:{args.port}/")
-            # Host.start() steps physics on its own thread. launch_passive's
-            # own render thread reads its mjData continuously, not only at
-            # sync() — sharing host.data directly races that render thread
-            # against Host's physics/camera threads (both guarded by
-            # host.physics_lock, which the native viewer knows nothing
-            # about). Mirror Host._camera_loop's pattern instead: render a
-            # private copy, refreshed each tick under the same lock (docs/DECISIONS.md, E).
-            viewer_data = mujoco.MjData(host.model)
-            with mujoco.viewer.launch_passive(host.model, viewer_data) as viewer:
-                period = 1.0 / host.control_hz
-                while viewer.is_running():
-                    with host.physics_lock:
-                        mujoco.mj_copyData(viewer_data, host.model, host.data)
-                    viewer.sync()
-                    time.sleep(period)
     except KeyboardInterrupt:
         pass
     finally:
-        if server is not None:
-            server.should_exit = True
-        if server_thread is not None:
-            server_thread.join(timeout=2.0)
+        server.should_exit = True
+        server_thread.join(timeout=2.0)
         host.stop()
     return 0
 

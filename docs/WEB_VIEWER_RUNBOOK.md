@@ -5,19 +5,18 @@ workspace setup and troubleshooting. The host's API, threading model and control
 contract are in [ARCHITECTURE.md](ARCHITECTURE.md#host-and-client-api).
 
 The viewer is a client of an already running simulation host. The host owns the robot, task
-configuration, seed, policy, physics clock and command arbitration; the desktop viewer and
-the browser render the same state and send control intents to that one host. The browser
+configuration, seed, policy, physics clock and command arbitration; every browser
+renders the same state and sends control intents to that one host. The browser
 viewer and the policies that need torch are installed by `uv sync`.
 
 ## Start a simulation
 
-With no `--policy`, the host holds its current pose and waits for browser jog commands. Add
-`--viewer` for MuJoCo's desktop window on the same host:
+With no `--policy`, the host holds its current pose and waits for browser jog commands:
 
 ```bash
 MUJOCO_GL=egl uv run python scripts/run_sim.py --serve --seed 0
 MUJOCO_GL=egl uv run python scripts/run_sim.py --manifest configs/manifests/so101_single_cube_fixed_place.yaml --policy demo --serve --seed 0
-MUJOCO_GL=egl uv run python scripts/run_sim.py --manifest configs/manifests/so101_single_cube_fixed_place.yaml --viewer --serve --host 0.0.0.0 --port 8004
+MUJOCO_GL=egl uv run python scripts/run_sim.py --manifest configs/manifests/so101_single_cube_fixed_place.yaml --serve --host 0.0.0.0 --port 8004
 ```
 
 Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) or run
@@ -41,12 +40,12 @@ no authentication: binding it to a non-loopback address lets anything that can r
 send control commands, so keep it on a private network or behind an authenticated tunnel.
 
 **Isaac Sim.** `--sim isaac --serve` shows a mirror of the arm, table, target and cube
-(`--viewer` and `--dataset` stay MuJoCo-only,
+(`--dataset` stays MuJoCo-only,
 [DECISIONS.md D](DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine)). The header badge shows
 which simulator runs the session.
 
 **Renderer.** The camera panels are drawn by a MuJoCo camera thread whichever `--render` is chosen.
-`--render genesis` with `--viewer` or `--serve` is refused with a message, and `--render newton` is accepted but
+`--render genesis` with `--serve` is refused with a message, and `--render newton` is accepted but
 does not change the panels. Record with `--video` to draw with another renderer.
 
 **GitHub Codespaces.** `.devcontainer/devcontainer.json` installs the OSMesa libraries, runs
@@ -129,16 +128,11 @@ MUJOCO_GL=egl uv run python scripts/run_sim.py --serve --dataset data/debug_v1
 
 ## Troubleshooting
 
-`Ctrl+C` in the `run_sim.py` terminal stops the desktop viewer, host and web server together.
+`Ctrl+C` in the `run_sim.py` terminal stops the host and web server together.
 If the page stays on `connecting`, check the host terminal and browser console, and hard-refresh
 (`Ctrl+Shift+R`) after changing static code. The client is under `src/physai/web/static/`
 (`css/` and plain ES modules under `js/`, no build step). Three.js loads from a CDN, so the
 first page load needs network access.
-
-**Choppy viewer under WSL2.** MuJoCo can fall back to the CPU renderer (`llvmpipe`). Run
-`export GALLIUM_DRIVER=d3d12` before `--viewer` and check `glxinfo -B`: it should name `D3D12`
-and the NVIDIA GPU. It needs a current Windows driver and WSLg; do not install the Linux
-NVIDIA display driver inside WSL.
 
 **Laggy camera feed on a Windows laptop with two GPUs.** Windows picks the GPU per executable,
 so unless the exact Python interpreter running the simulation is set to the discrete GPU

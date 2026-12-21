@@ -106,7 +106,7 @@ and troubleshooting (including WSL2 and dual-GPU Windows).
 
 | Script | Use it to |
 | --- | --- |
-| `run_sim.py` | run and look at one session: headless check, desktop `--viewer`, browser `--serve`, `--video`, `--record` |
+| `run_sim.py` | run and look at one session: headless check, browser `--serve`, `--video`, `--record` |
 | `eval_policy.py` | measure a policy over N seeds (`--json`, difficulty flags); use at least 100 seeds |
 | `eval_policy_sharded.py` | run `eval_policy.py` in shards, each in its own process, and merge them; repeats a shard that hit Isaac Sim's startup render glitch |
 | `sweep_difficulty.py` | measure a policy over lighting, camera shift and clutter levels and tabulate each cell |
@@ -128,7 +128,7 @@ A manifest picks the robot, so every script below takes `--manifest`; `configs/m
 `so101_stack_cubes` and the two `viperx300s_single_cube_*` ones, plus the multi-robot and TurtleBot4 examples.
 
 Every script documents its flags with `--help`. Other tools: `fetch_assets.py`, `fetch_checkpoints.py`,
-`show_ros2_contract.py`, `teleop_keyboard.py`, `benchmark_ik.py`, `export_scene.py`, `run_web.py` (browser
+`show_ros2_contract.py`, `benchmark_ik.py`, `export_scene.py`, `run_web.py` (browser
 viewer for a running host, see the [web viewer runbook](docs/WEB_VIEWER_RUNBOOK.md)) and the TurtleBot4
 navigation tools in the [robot runbooks](docs/ROBOT_RUNBOOKS.md).
 
@@ -190,8 +190,8 @@ finally:
   6.2.0.0 pins, so one environment holds all four); Isaac Sim and Genesis World are the extras `isaac` and `genesis`
   (`uv sync --extra isaac`, `uv sync --extra genesis`). `--sim` picks the physics and `--render` the camera renderer, in
   any pairing, for example `uv run python scripts/run_sim.py --sim newton --render isaac --policy demo --video`.
-  The first Newton or Genesis run compiles kernels (a few minutes, cached after). The viewer's own camera panels
-  (`--viewer`, `--serve`) are always drawn by MuJoCo, and `--render genesis` is refused there. Limits and results per
+  The first Newton or Genesis run compiles kernels (a few minutes, cached after). The web viewer's camera panels
+  (`--serve`) are always drawn by MuJoCo, and `--render genesis` is refused there. Limits and results per
   engine: [decision D](docs/DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine) (Isaac Sim) and
   [decision I](docs/DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics).
 - **Isaac Sim** (optional, local RTX GPU): set `OMNI_KIT_ACCEPT_EULA=YES` yourself, then add `--sim isaac` to `run_sim.py` or

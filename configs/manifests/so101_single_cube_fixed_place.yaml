@@ -34,6 +34,3 @@ robots:
       # The far corner of the box is past the top-down reach (0.263 m, scripts/workspace_map.py).
       spawn_radius_range: [0.16, 0.255]
       randomize_target: false
-
-viewer:
-  mode: none

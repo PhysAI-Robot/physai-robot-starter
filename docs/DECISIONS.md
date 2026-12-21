@@ -76,13 +76,13 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   manifest `backend` one to one: `DirectAdapter`, `ROS2SimAdapter`, `ROS2HardwareAdapter`.
 - **Selection.** `RobotDescriptor.simulators` (default `("mujoco",)`; the SO-101 and ViperX 300 S also `isaac`, `newton` and `genesis`) and the
   manifest's top-level `simulator`, validated at load: every robot must support it, and Isaac
-  rejects a `world` block, `backend: ros2_sim` and any `viewer.mode` but `none`. `--sim isaac`
+  rejects a `world` block and `backend: ros2_sim`. `--sim isaac`
   overrides any manifest, so `so101_single_cube_fixed_place.yaml` is the one session all engines
   run.
 - **Same scene.** `IsaacEnvConfig.scene` takes the scene MuJoCo builds from; the per-seed cube
   and target positions come from `layout.draw_xy`, pinned by `golden_layouts.json`. Limits:
   single-cube scenes, no randomization beyond the cube and target spawn, a lighting scale and
-  camera jitter, observation-only policies (`visual_servo`, `constant`, `lerobot`); `--viewer`, web recording
+  camera jitter, observation-only policies (`visual_servo`, `constant`, `lerobot`); web recording
   and playback, `SharedWorld`, the ROS2 bridge and `ArmKinematics` stay MuJoCo-only. Isaac
   `--serve` runs the `Host` on the main thread (Isaac must stay on the thread that created
   `SimulationApp`) with uvicorn on a worker thread, and shows a display mirror refreshed from
@@ -231,15 +231,15 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   collider switched off, so it does not come from the base contact; a sag of the drive under gravity is the candidate,
   not tested).
 
-## E. One `Host`, a frozen desktop viewer, record and replay through the data path
+## E. One `Host`, the web viewer is the only viewer, record and replay through the data path
 
 - **One class.** `physai.web.host.Host` serves one robot or a shared world (a single robot is a
   world with one instance). Every method is instance-keyed, the id may be omitted for one robot,
   reset and pause are world-atomic, and `web/app.py` never branches on host type.
-- **`--viewer` is MuJoCo's own viewer** (`mujoco.viewer.launch_passive`) and stays limited to
-  rendering and basic status; camera panels, jog, instance selection, telemetry and overlays go
-  into the web viewer only. It renders a private `MjData` copy refreshed under
-  `Host.physics_lock`.
+- **The web viewer is the only viewer.** `run_sim.py --serve` is the one way to look at a live
+  session, on any engine; MuJoCo's native viewer (`--viewer`) was removed because every
+  viewer feature would otherwise have to be built and kept working twice. Camera panels, jog,
+  instance selection, telemetry, overlays and the shared-world session live in the web viewer only.
 - **Record and replay** reuse `EpisodeRecorder`; the web layer has no episode format. A world
   reset or a policy ending its episode discards the take. Playback exists only while paused: it
   restores recorded state and calls `mj_forward`, with no re-simulation, and refuses commands,
@@ -382,8 +382,8 @@ policy can be measured against a change of physics, of renderer, or both (`--sim
   a model camera would shift every seeded jitter); `VideoObserver` renders it each step, and
   `--camera front|wrist` records what a policy sees. File names end `_o` (success) or `_x` (failure).
 - **Same limits as Isaac (D).** Single-cube scenes for an Isaac simulator or renderer; no `world`
-  block, `backend: ros2_sim` or `viewer.mode` but `none` with a non-MuJoCo simulator or renderer;
-  `--viewer`, `SharedWorld`, the ROS2 bridge and TurtleBot stay MuJoCo-only. With Isaac in the pairing
+  block or `backend: ros2_sim` with a non-MuJoCo simulator or renderer;
+  `SharedWorld`, the ROS2 bridge and TurtleBot stay MuJoCo-only. With Isaac in the pairing
   `--serve` runs the `Host` on the main thread.
 - **One environment.** Newton is a default dependency, pinned to the version Isaac Sim 6.2.0.0 pins
   (`newton==1.6.1`, `mujoco-warp==3.12.0`, `mujoco==3.12.0`), so it and Isaac share one environment and one lock

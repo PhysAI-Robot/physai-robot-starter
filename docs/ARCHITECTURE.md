@@ -252,13 +252,12 @@ robots:
     config: {max_steps: 400}     # robot env fields
     pose: {position: [0.0, 0.0, 0.0]}
     policy: demo                 # optional; "idle" if omitted
-viewer: {mode: none}             # none | native | web | both
 ```
 
 Validation first imports every `plugins` module, then resolves every `robot`, `task` and `policy` name through the registries and checks
 scene, robot-kind and task compatibility without constructing a robot or model.
 `create_session()` supports `backend: direct`. A non-MuJoCo engine rejects a `world` block,
-several robots, `backend: ros2_sim` and any `viewer.mode` other than `none`;
+several robots and `backend: ros2_sim`;
 `run_sim.py --sim {mujoco,isaac}` overrides `simulator` through
 `config.compat.with_overrides`, which re-runs the validation. Worked examples are in
 `configs/manifests/`.
@@ -275,7 +274,7 @@ names are one per concept and every script's `--help` follows `scripts/_cli.py`;
 
 ## Host and client API
 
-`physai.web.host.Host` is the one host class ([DECISIONS.md E](DECISIONS.md#e-one-host-a-frozen-desktop-viewer-record-and-replay-through-the-data-path)).
+`physai.web.host.Host` is the one host class ([DECISIONS.md E](DECISIONS.md#e-one-host-the-web-viewer-is-the-only-viewer-record-and-replay-through-the-data-path)).
 `Host.for_robot(...)` builds a direct-MuJoCo session (one `RobotPort`, optional policy) and
 `Host.for_world(...)` a `SharedWorld` session (N namespaced instances, command and hold only).
 Every method is instance-keyed with `instance_id` optional:
@@ -295,7 +294,7 @@ Host
 
 One physics thread runs the control loop (30 Hz default); a separate camera worker renders
 named cameras on its own cadence, so capture never pauses physics. `Host.physics_lock`
-serializes MuJoCo access between them and the native `--viewer`. Manual control uses a short
+serializes MuJoCo access between them. Manual control uses a short
 per-instance lease: the first client to submit controls the instance until it disconnects or
 the lease expires. `web/app.py` (FastAPI) is a thin client that never branches on host type
 or imports `mujoco`; its routes (`/api/robots`, `/api/scene`, `/api/state`, `/api/episodes`,
@@ -362,8 +361,8 @@ approach-constrained waypoints; table waypoints must stay near the tested surfac
 reach. The simulation uses the new-calibration SO-101 model; changing its files requires
 rechecking pad geometry, joint limits, contact behavior and reachable area.
 
-- `TwistToJointResolver` is built separately in `robots/so101/mujoco_env.py`,
-  `robots/so101/shared.py` and `scripts/teleop_keyboard.py`, although the jog math is shared.
+- `TwistToJointResolver` is built separately in `robots/so101/mujoco_env.py`
+  and `robots/so101/shared.py`, although the jog math is shared.
 - `Host` branches on single-robot versus shared world in about a dozen places, because only a
   single robot runs a policy, records or plays back; shared-world sessions run no tasks or
   policies yet.
@@ -372,6 +371,6 @@ rechecking pad geometry, joint limits, contact behavior and reachable area.
   Data-collection scripts built on the session take no `--sim`.
 - Newton and Genesis take no `domain_randomization`, and Genesis is checked on single-cube scenes only
   ([DECISIONS.md I](DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics)). The web viewer's camera panels come from a MuJoCo camera thread
-  (`web/cameras.py`): `--render genesis` is refused with `--viewer` and `--serve`, and `--render newton`
+  (`web/cameras.py`): `--render genesis` is refused with `--serve`, and `--render newton`
   does not change the panels.
 - `SO101ROS2Node.handle_cartesian_target()` exists but is not bound to a ROS2 service.

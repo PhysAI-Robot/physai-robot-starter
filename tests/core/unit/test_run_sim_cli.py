@@ -17,31 +17,31 @@ def run_sim(monkeypatch):
     return run_sim
 
 
-def capture_viewer(run_sim, monkeypatch, argv):
-    """Run main() up to the viewer, returning what it would have been given."""
+def capture_serve(run_sim, monkeypatch, argv):
+    """Run main() up to the web host, returning what it would have been given."""
     captured = {}
 
-    def fake_run_viewer(args, manifest):
+    def fake_run_web_host(args, manifest):
         captured["args"] = args
         captured["manifest"] = manifest
         return 0
 
-    monkeypatch.setattr(run_sim, "run_viewer", fake_run_viewer)
+    monkeypatch.setattr(run_sim, "run_web_host", fake_run_web_host)
     monkeypatch.setattr(sys, "argv", ["run_sim.py", *argv])
     assert run_sim.main() == 0
     return captured
 
 
-def test_serve_alone_runs_headless_and_overrides_reach_the_manifest(
+def test_serve_starts_the_web_host_and_overrides_reach_the_manifest(
     run_sim, monkeypatch
 ):
-    captured = capture_viewer(
+    captured = capture_serve(
         run_sim,
         monkeypatch,
         ["--serve", "--seed", "4", "--max-steps", "77"],
     )
 
-    assert (captured["args"].viewer, captured["args"].serve) == (False, True)
+    assert captured["args"].serve is True
     manifest = captured["manifest"]
     assert manifest.task == "single_cube_place"
     assert manifest.simulation.seed == 4
@@ -51,12 +51,12 @@ def test_serve_alone_runs_headless_and_overrides_reach_the_manifest(
 def test_camera_res_flag_reaches_the_manifest_and_rejects_other_sizes(
     run_sim, monkeypatch
 ):
-    captured = capture_viewer(
+    captured = capture_serve(
         run_sim, monkeypatch, ["--serve", "--camera-res", "640x480"]
     )
     assert captured["manifest"].simulation.camera_resolution == "640x480"
 
-    default = capture_viewer(run_sim, monkeypatch, ["--serve"])
+    default = capture_serve(run_sim, monkeypatch, ["--serve"])
     assert default["manifest"].simulation.camera_resolution == "320x240"
 
     monkeypatch.setattr(sys, "argv", ["run_sim.py", "--camera-res", "64x64"])
@@ -68,7 +68,7 @@ def test_incompatible_flags_are_rejected(run_sim, monkeypatch, capsys):
     cases = [
         (["--record", "--serve"], "use --dataset"),
         (["--dataset", "d"], "needs --serve"),
-        (["--manifest", WORLD], "requires --viewer or --serve"),
+        (["--manifest", WORLD], "requires --serve"),
         (
             ["--manifest", WORLD, "--serve", "--policy", "constant"],
             "cannot be used with a shared world",
@@ -77,21 +77,14 @@ def test_incompatible_flags_are_rejected(run_sim, monkeypatch, capsys):
             ["--manifest", WORLD, "--serve", "--dataset", "d"],
             "not available with a shared world",
         ),
-        (
-            ["--sim", "isaac", "--manifest", ISAAC, "--viewer"],
-            "--viewer is MuJoCo-only",
-        ),
+        (["--viewer"], "unrecognized arguments: --viewer"),
         (
             ["--sim", "isaac", "--manifest", ISAAC, "--serve", "--dataset", "d"],
             "--dataset is MuJoCo-only",
         ),
         (
             ["--sim", "genesis", "--render", "genesis", "--serve"],
-            "--render genesis does not work with --viewer or --serve",
-        ),
-        (
-            ["--render", "genesis", "--viewer"],
-            "--render genesis does not work with --viewer or --serve",
+            "--render genesis does not work with --serve",
         ),
     ]
 

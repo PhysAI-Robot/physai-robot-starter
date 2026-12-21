@@ -1,5 +1,5 @@
 """The session manifest: one YAML file binding robots, scene, task, policy,
-backend, and viewer options for a run.
+and backend for a run.
 
 A single-robot run is just a manifest with one entry in ``robots``; a
 ``world`` block turns a session into one shared MuJoCo world with N robots.
@@ -26,16 +26,16 @@ Schema (YAML)::
     simulator: mujoco                # optional; default "mujoco". Which
                                       # physics engine builds every robot in
                                       # this session (a robot's own `config`
-                                      # must not repeat it; see validation 10
+                                      # must not repeat it; see validation 9
                                       # below). Not every robot supports every
-                                      # engine (validation 11); a non-"mujoco"
+                                      # engine (validation 10); a non-"mujoco"
                                       # engine does not yet support `world`,
-                                      # `backend: ros2_sim`, or a viewer
-                                      # (validation 12).
+                                      # or `backend: ros2_sim`
+                                      # (validation 11).
     renderer: mujoco                 # optional; default: the simulator's own.
                                       # Which engine draws the cameras, so any
                                       # simulator pairs with any renderer
-                                      # (validation 13).
+                                      # (validation 12).
 
     backend: direct                  # direct | ros2_sim | ros2_real
 
@@ -62,11 +62,6 @@ Schema (YAML)::
     success_hold_steps: 10           # optional; steps a success must hold
     policy: idle                     # optional global default policy
 
-    viewer:
-      mode: none                     # none | native | web | both
-      host: 127.0.0.1
-      port: 8000
-
 Validation performed at load time (see `load_manifest`):
 
 0. Every ``plugins`` entry is imported before anything below is checked, so
@@ -87,19 +82,17 @@ Validation performed at load time (see `load_manifest`):
    ``ros2_real`` is accepted by the schema for forward compatibility but
    raises a clear "not yet implemented" error (see ROADMAP.md: simulation
    only for now).
-8. ``viewer.mode`` must be one of ``none``, ``native``, ``web``, ``both``.
-9. Several robots share one world (default ``world`` settings unless the
+8. Several robots share one world (default ``world`` settings unless the
    block sets them), and every robot in a world names its ``model``.
-10. A robot's ``config`` must not set ``simulator``; the manifest's top-level
+9. A robot's ``config`` must not set ``simulator``; the manifest's top-level
     ``simulator`` is the only source (checked at session composition, the
     same way a robot's ``config`` must not repeat the ``simulation`` block's
     ``seed``/``domain_randomization``).
-11. ``simulator`` must be one every robot in the session supports (checked
+10. ``simulator`` must be one every robot in the session supports (checked
     through the robot registry, without constructing any robot).
-12. A non-``"mujoco"`` ``simulator`` or ``renderer`` rejects a ``world`` block,
-    ``backend: ros2_sim``, and a ``viewer.mode`` other than ``none`` — none of
-    those paths support a second engine yet.
-13. ``renderer`` (optional; default: the simulator's own) names the engine that
+11. A non-``"mujoco"`` ``simulator`` or ``renderer`` rejects a ``world`` block
+    and ``backend: ros2_sim`` — neither of those paths supports a second engine yet.
+12. ``renderer`` (optional; default: the simulator's own) names the engine that
     draws the cameras, and must be one every robot supports.
 """
 
@@ -122,7 +115,6 @@ from ..tasks.registry import available_tasks
 
 SCHEMA_VERSION = 1
 _BACKENDS = ("direct", "ros2_sim", "ros2_real")
-_VIEWER_MODES = ("none", "native", "web", "both")
 
 
 @dataclass(frozen=True)
@@ -228,16 +220,9 @@ class SessionWorldConfig:
 
 
 @dataclass(frozen=True)
-class SessionViewerConfig:
-    mode: str = "none"
-    host: str = "127.0.0.1"
-    port: int = 8000
-
-
-@dataclass(frozen=True)
 class SessionManifest:
     """A complete, validated session: robot instances, scene, task, policy,
-    backend, and viewer options."""
+    and backend."""
 
     schema_version: int
     robots: tuple[SessionRobotConfig, ...]
@@ -252,7 +237,6 @@ class SessionManifest:
     world: SessionWorldConfig | None = None
     policy: str = "idle"
     simulation: SimulationConfig = field(default_factory=SimulationConfig)
-    viewer: SessionViewerConfig = field(default_factory=SessionViewerConfig)
 
     def task_for(self, instance: SessionRobotConfig) -> str | None:
         """The effective task for one instance: its own, or the session default."""
@@ -389,21 +373,6 @@ def parse_manifest(data: Any, config_path: Path) -> SessionManifest:
                 f"{config_path}: world robots need a 'model': {', '.join(missing)}"
             )
 
-    viewer_data = data.get("viewer") or {}
-    if not isinstance(viewer_data, dict):
-        raise ValueError(f"{config_path}: manifest field 'viewer' must be a mapping")
-    viewer_mode = viewer_data.get("mode", "none")
-    if viewer_mode not in _VIEWER_MODES:
-        raise ValueError(
-            f"{config_path}: unknown viewer.mode {viewer_mode!r}; available: "
-            f"{', '.join(_VIEWER_MODES)}"
-        )
-    viewer = SessionViewerConfig(
-        mode=viewer_mode,
-        host=viewer_data.get("host", "127.0.0.1"),
-        port=int(viewer_data.get("port", 8000)),
-    )
-
     manifest = SessionManifest(
         schema_version=schema_version,
         robots=tuple(robots),
@@ -418,7 +387,6 @@ def parse_manifest(data: Any, config_path: Path) -> SessionManifest:
         world=world,
         policy=policy,
         simulation=simulation,
-        viewer=viewer,
     )
     validate_manifest(manifest, config_path)
     return manifest
@@ -456,11 +424,6 @@ def _validate_simulator_support(manifest: SessionManifest, source: Path) -> None
         raise ValueError(
             f"{source}: {pairing} does not support a "
             "shared 'world' (or more than one robot, which implies one) yet"
-        )
-    if manifest.viewer.mode != "none":
-        raise ValueError(
-            f"{source}: {pairing} does not support "
-            f"viewer.mode {manifest.viewer.mode!r} yet"
         )
 
 
@@ -576,7 +539,6 @@ __all__ = [
     "SessionRobotConfig",
     "SessionRobotPose",
     "SessionSceneConfig",
-    "SessionViewerConfig",
     "SessionWorldConfig",
     "load_manifest",
     "parse_manifest",

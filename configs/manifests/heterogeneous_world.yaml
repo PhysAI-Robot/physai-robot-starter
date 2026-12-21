@@ -18,6 +18,3 @@ robots:
     model: assets/turtlebot4/turtlebot4.xml
     pose:
       position: [-0.3, 0.0, 0.1]
-
-viewer:
-  mode: web

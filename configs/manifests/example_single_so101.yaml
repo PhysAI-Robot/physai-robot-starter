@@ -9,6 +9,3 @@ robots:
     robot: so101
     task: single_cube_place
     policy: demo
-
-viewer:
-  mode: none

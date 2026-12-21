@@ -34,6 +34,3 @@ robots:
       cube_x_range: [0.28, 0.38]
       cube_y_range: [0.05, 0.15]
       randomize_target: false
-
-viewer:
-  mode: none

@@ -17,8 +17,7 @@ uv run python scripts/run_sim.py --manifest configs/manifests/so101_stack_cubes.
 The fetch includes the upstream `so101_new_calib_camera.xml` variant and its wrist camera mount
 meshes; the simulator selects that file when present. The first command opens an idle robot in
 the browser, the second the checked-in pick-and-place scene, the third runs it headless
-(`--video` writes frames under `outputs/`). MuJoCo's own desktop viewer (`--viewer`, needs a
-display) is a fallback. The default `demo` policy is a privileged open-loop pick-and-place
+(`--video` writes frames under `outputs/`). The default `demo` policy is a privileged open-loop pick-and-place
 (true object poses, `ScriptedPlanner` + `PlanRunner`): a proof that a policy drives the arm, not
 a baseline. Your own policies and scenes come from a plugin named in the manifest
 ([README](../README.md#bring-your-own-research)); this project's own expert, visual servo and
