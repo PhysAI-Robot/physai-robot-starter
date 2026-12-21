@@ -17,7 +17,7 @@ import numpy as np
 
 from ..mjcf import drawable_scene_mjcf
 from ..workspace import VIDEO_CAMERA, ViewCamera
-from .core import qpos_to_newton
+from .core import qpos_to_newton, require_cuda
 
 TILE = 1 / 6
 FLOOR_LIGHT, FLOOR_DARK = (0.8902, 0.9137, 0.8941), (0.6235, 0.6902, 0.6588)
@@ -41,6 +41,7 @@ class NewtonRenderer:
         import warp as wp
         from newton.sensors import SensorTiledCamera
 
+        require_cuda(wp)
         self._newton, self._wp = newton, wp
         self.model, self.data = model, data
         self.width, self.height = width, height

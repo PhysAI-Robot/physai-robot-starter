@@ -30,7 +30,8 @@ def load_genesis() -> Any:
             "run `uv sync --extra genesis` (keep `--extra isaac` if you use Isaac Sim)."
         ) from exc
     if not gs._initialized:
-        gs.init(backend=gs.gpu, precision="32", logging_level="warning")
+        # Not `gs.gpu`, which picks whichever GPU backend it finds.
+        gs.init(backend=gs.cuda, precision="32", logging_level="warning")
     return gs
 
 

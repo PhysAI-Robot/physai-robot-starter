@@ -17,6 +17,17 @@ import numpy as np
 from ..mjcf import scene_mjcf
 
 
+def require_cuda(wp) -> None:
+    """Refuse to run Newton on Warp's CPU device, which Warp falls back to silently."""
+    device = wp.get_device()
+    if not device.is_cuda:
+        raise RuntimeError(
+            f"Newton needs a CUDA device, but Warp's device is {str(device)!r}. Check that "
+            "`nvidia-smi` sees the GPU and that CUDA_VISIBLE_DEVICES does not hide it, "
+            "or use --sim mujoco (and --render mujoco)."
+        )
+
+
 def _free_qadrs(model: mujoco.MjModel) -> list[int]:
     return [
         int(model.jnt_qposadr[joint])
@@ -54,6 +65,7 @@ class NewtonPhysics:
         import newton
         import warp as wp
 
+        require_cuda(wp)
         # Domain randomization edits the MjModel after this point; Newton would
         # not see it. ponytail: rebuild the Newton model on each randomized
         # reset if physics randomization on Newton is ever needed.
@@ -119,10 +131,9 @@ class NewtonPhysics:
             self._wp.capture_launch(self._graph)
         else:
             self._newton_substeps()  # the first run compiles kernels; capture the next
-            if self._wp.get_device().is_cuda:
-                with self._wp.ScopedCapture() as capture:
-                    self._newton_substeps()
-                self._graph = capture.graph
+            with self._wp.ScopedCapture() as capture:
+                self._newton_substeps()
+            self._graph = capture.graph
         self.data.qpos[:] = qpos_from_newton(self.model, self._s0.joint_q.numpy())
         # ponytail: a free joint's qvel is Newton's (world-frame) velocity, not
         # MuJoCo's body-frame one; nothing reads the cube's velocity.
