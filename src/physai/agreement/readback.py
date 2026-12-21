@@ -430,6 +430,9 @@ def engine_settings(env: Any, engine: str) -> dict:
             joint_model="MJCF armature, joint friction and damping applied"
             if env.cfg.apply_mjcf_joint_model
             else "off (importer default: none)",
+            base_collision="as the MJCF: no collider on a mesh it never collides"
+            if getattr(env.cfg, "apply_mjcf_collision", False)
+            else "the importer's colliders",
             solver={
                 "type": str(scene["solverType"]),
                 "broadphase": str(scene["broadphaseType"]),

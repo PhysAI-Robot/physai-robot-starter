@@ -190,13 +190,46 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   PGS show no offset. Not the drive law (rewriting the target each step changes nothing), the armature, gravity,
   the articulation's self-collision flag or the garbage velocities (clearing them alone leaves the ViperX offset). **Not
   known:** why the ViperX's seed 0 slips at 600 Hz in a fresh process, which contact and why it produces a constant force growing as 1/dt^2 (the velocity PhysX reports for
-  the waist times dt is the same 0.005 rad at 60 and at 600 Hz while its position does not move), whether filtering the collision between the base and
-  its surface would remove it without changing the solver (not tried as a setting), and whether another count between
-  the ones swept would do as well. The effect of the settings on a robot that touches more than its base is not
+  the waist times dt is the same 0.005 rad at 60 and at 600 Hz while its position does not move), whether filtering the collision between the ViperX 300 S's
+  base and its surface would remove it without changing the solver (not tried as a setting), and whether another count between
+  the ones swept would do as well. **For the SO-101, once its base collider is off (next bullet), the two settings
+  differ little:** the first observation is within 0.54 mrad of HOME at every timestep under both (no kick), the resting cube
+  and the held cube (creep at most 0.0002 mm, lowest height within 0.06 mm) agree between them, and the free-motion gap against MuJoCo's 1/600 s run is 0.64 (4 and 0 iterations)
+  against 0.47 mrad (the PhysX defaults, 32 and 1) at 1/300 s, 0.49 against 0.36 at 1/600 s and 0.35 against 0.34 at 1/1200 s,
+  so the PhysX defaults are not worse for the SO-101 on these probes; nothing is changed (the counts are chosen per robot on the
+  criteria above and the ViperX 300 S, which has another source of offset, is not re-measured). The gap does not scale as 1/dt^2 either way
+  (a factor of 1.3 and 1.4 per halving of the timestep with 4 and 0 iterations, with MuJoCo's own 1/600 s step in the reference). The effect of the settings on a robot that touches more than its base is not
   measured. Study 01's Isaac Sim numbers were taken with the PhysX default solver, no joint model and the
   uninitialised start velocities, so they are not reproduced by the defaults: `articulation_position_iterations` and
   `articulation_velocity_iterations` set to `None`, `apply_mjcf_joint_model` false and `physics_hz` 60 give the solver
-  and the rate, the velocity zeroing at reset has no switch.
+  and the rate, `apply_mjcf_collision` false (SO-101) gives its importer colliders, and the velocity zeroing at reset has no switch.
+
+- **Isaac Sim's SO-101 has no collider where the MJCF has none, and a switch turns it off.** The URDF importer gives
+  every link a collision mesh. The SO-101's MJCF makes the four meshes of its base visual only (`contype` and
+  `conaffinity` 0), so in MuJoCo the base touches nothing; in Isaac Sim they pressed into the floor (the base mesh
+  reaches 2.498 mm below it at the pose the robot is authored in) and the articulation is not fixed-base (its
+  `ArticulationRootAPI` is on the base link, and the `root_joint` to the world is an ordinary fixed joint, a constraint
+  that holds it softly). The contact lifted the base by that depth, 2.50 mm, and tilted it by 2.1 mrad. The base against
+  the floor was the only active contact pair (the table and the cube had none), pushed against the joint with 5, 21 and
+  84 kN at 1/300, 1/600 and 1/1200 s (the robot weighs 6.5 N), and the arm left HOME by up to 16 mrad in the first 10
+  substeps. The offset itself was 2.50 mm at all three timesteps, so it is the depth of the mesh and not a transient
+  that grows with 1/dt^2. `sim.isaac.description.apply_mjcf_collision` switches off the collision mesh of every mesh
+  none of whose geoms on its body collide in the MJCF the env simulates (read at runtime, no list typed in; the visual
+  mesh, the masses, inertias and centres of mass are untouched), and `IsaacEnvConfig.apply_mjcf_collision` (default
+  `True`, SO-101 only) turns it off, which is the engine default and stays runnable beside the matched one. The
+  ViperX 300 S has no such switch because its MJCF has a colliding base geom (`contype` and `conaffinity` 1), so the
+  one collider Isaac Sim gives its base is the MJCF's; its base sits within 0.1 mm of its pose all the same, but it is
+  not fixed-base either and what holds it is not measured. Effect on the SO-101 at 1/600 s, base collider off against
+  on: the base stays within 0.0001 mm and 0.002 mrad of its pose (the model probe's base position difference goes from
+  2.50 mm to 0.00015 mm) at every timestep from 1/300 to 1/1200 s; the arm's distance from HOME 10 substeps after the
+  start falls from 16.3 to 0.56 mrad and the first observation after a reset from 0.857 to 0.533 mrad; the pooled RMS of
+  free motion against MuJoCo goes from 0.468 to 0.491 mrad, which is not better (shoulder lift and elbow 0.54 and 0.63
+  to 0.60 and 0.69); the resting cube stays 0.1256 mm above MuJoCo's; the held cube creeps at most 0.0002 mm; the
+  physics cost stays inside the spread between sessions (66.9 and 72.8 ms per control step with the switch off and on,
+  72.4 ms in an earlier session with it off). **Not known:** why free motion does not come closer
+  with the base clean, and the 0.52 mrad that the elbow keeps off HOME in every run (it is the same with the floor's
+  collider switched off, so it does not come from the base contact; a sag of the drive under gravity is the candidate,
+  not tested).
 
 ## E. One `Host`, a frozen desktop viewer, record and replay through the data path
 

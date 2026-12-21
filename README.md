@@ -153,7 +153,7 @@ says what each is for.
 It writes `report.md`, `report.json` and one JSON file per run (plus the free-motion samples) to
 `outputs/agreement/<robot>` (git-ignored; `--out` moves it). The Markdown has an overview of one number per level,
 and per condition the settings every engine ran with (read back from the engine: timestep, substeps, control period,
-devices, joint model, solver), then a table per level: each engine's number against MuJoCo's with the engine's own
+devices, joint model, collision meshes, solver), then a table per level: each engine's number against MuJoCo's with the engine's own
 repeat beside it. A pair that does not share its timestep, as the ViperX 300 S on Isaac Sim (pinned to 60 Hz) does not,
 carries `(!)` and its reason; the free-motion gaps leave out the first 125 samples (4.2 s). Sliding contact (a pushed
 cube) has no probe and is listed as not covered. `--quick` shortens the trajectory, uses one seed, one run and a 5 s

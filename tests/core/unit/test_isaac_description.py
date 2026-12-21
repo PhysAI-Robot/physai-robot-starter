@@ -5,6 +5,7 @@ confining those to physai.sim.isaac and robots.so101.isaac_env)."""
 import math
 
 import pytest
+
 from tests.conftest import requires_assets
 
 
@@ -190,3 +191,85 @@ def test_current_usd_follows_the_stamp_and_the_isaac_sim_version(tmp_path, monke
     assert current_usd(desc, tmp_path) == folder / "robot" / "robot.usda"
     monkeypatch.setattr(importlib.metadata, "version", lambda name: "6.3.0.0")
     assert current_usd(desc, tmp_path) is None
+
+
+_TWO_BODY_MJCF = """
+<mujoco>
+  <asset>
+    <mesh name="plate" vertex="0 0 0  1 0 0  0 1 0  0 0 1"/>
+    <mesh name="motor" vertex="0 0 0  1 0 0  0 1 0  0 0 1"/>
+    <mesh name="cover" vertex="0 0 0  1 0 0  0 1 0  0 0 1"/>
+  </asset>
+  <worldbody>
+    <body name="base">
+      <geom type="mesh" mesh="plate" contype="0" conaffinity="0" group="2"/>
+      <geom type="mesh" mesh="motor" contype="0" conaffinity="0" group="2"/>
+      <geom type="mesh" mesh="cover" contype="0" conaffinity="0" group="2"/>
+      <geom type="mesh" mesh="cover" contype="1" conaffinity="1" group="3"/>
+      <geom type="box" size="0.1 0.1 0.1" contype="0" conaffinity="0"/>
+      <body name="arm">
+        <joint type="hinge"/>
+        <geom type="mesh" mesh="plate" contype="0" conaffinity="2" group="3"/>
+        <geom type="mesh" mesh="motor" contype="1" conaffinity="0" group="3"/>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>
+"""
+
+
+def test_a_mesh_none_of_whose_geoms_collide_is_listed_by_body():
+    import mujoco
+
+    from physai.sim.isaac.description import MJCF_MESH_GEOM, noncolliding_meshes
+
+    assert MJCF_MESH_GEOM == mujoco.mjtGeom.mjGEOM_MESH
+    model = mujoco.MjModel.from_xml_string(_TWO_BODY_MJCF)
+    # `cover` has a visual geom and a colliding one on the base, so it is not listed; the box is no mesh;
+    # on `arm` a geom collides when either of contype and conaffinity is set
+    assert noncolliding_meshes(model) == {"base": {"plate", "motor"}}
+
+
+def test_the_usd_collision_wrapper_of_a_mesh_the_mjcf_never_collides_is_switched_off():
+    import mujoco
+
+    pytest.importorskip("pxr")
+    from pxr import Usd, UsdGeom, UsdPhysics
+
+    from physai.sim.isaac.description import apply_mjcf_collision
+
+    stage = Usd.Stage.CreateInMemory()
+    root = UsdGeom.Xform.Define(stage, "/robot").GetPrim()
+    stage.SetDefaultPrim(root)
+    UsdGeom.Scope.Define(stage, "/robot/Geometry")
+    UsdGeom.Xform.Define(stage, "/robot/Geometry/base_link")
+    UsdPhysics.RigidBodyAPI.Apply(stage.GetPrimAtPath("/robot/Geometry/base_link"))
+    for name in ("plate", "motor", "cover"):
+        UsdGeom.Xform.Define(stage, f"/robot/Geometry/base_link/{name}_1")
+        mesh = UsdGeom.Mesh.Define(stage, f"/robot/Geometry/base_link/{name}_1/{name}")
+        UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
+        # the visual copy has no collision API and must stay as it is
+        UsdGeom.Xform.Define(stage, f"/robot/Geometry/base_link/{name}")
+    UsdGeom.Xform.Define(stage, "/robot/Geometry/base_link/arm_link")
+    UsdPhysics.RigidBodyAPI.Apply(
+        stage.GetPrimAtPath("/robot/Geometry/base_link/arm_link")
+    )
+    UsdGeom.Xform.Define(stage, "/robot/Geometry/base_link/arm_link/plate_1")
+    UsdPhysics.CollisionAPI.Apply(
+        UsdGeom.Mesh.Define(
+            stage, "/robot/Geometry/base_link/arm_link/plate_1/plate"
+        ).GetPrim()
+    )
+
+    off = apply_mjcf_collision(stage, mujoco.MjModel.from_xml_string(_TWO_BODY_MJCF))
+
+    assert sorted(off) == [
+        "/robot/Geometry/base_link/motor_1",
+        "/robot/Geometry/base_link/plate_1",
+    ]
+    active = {
+        str(p.GetPath()) for p in stage.Traverse() if p.HasAPI(UsdPhysics.CollisionAPI)
+    }
+    assert "/robot/Geometry/base_link/cover_1/cover" in active
+    assert "/robot/Geometry/base_link/arm_link/plate_1/plate" in active
+    assert stage.GetPrimAtPath("/robot/Geometry/base_link/plate").IsActive()

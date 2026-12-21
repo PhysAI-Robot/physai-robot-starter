@@ -48,6 +48,8 @@ from typing import Any
 from ...robots.description import RobotDescription
 
 DEFAULT_PHYSICS_VARIANT = "physx"
+# `mujoco.mjtGeom.mjGEOM_MESH`: this package does not import mujoco (a test pins the value).
+MJCF_MESH_GEOM = 7
 
 
 def urdf_link_name(mjcf_body_name: str) -> str:
@@ -487,6 +489,63 @@ def apply_contact_pad_colliders(stage: Any, desc: RobotDescription) -> None:
             UsdShade.MaterialBindingAPI.Apply(cube.GetPrim()).Bind(
                 material, materialPurpose="physics"
             )
+
+
+def noncolliding_meshes(model: Any) -> dict[str, set[str]]:
+    """Per MJCF body, the meshes none of whose geoms on that body ever collide.
+
+    A geom takes part in no contact when its `contype` and `conaffinity` are both 0 (the SO-101's base
+    geoms are visual only: the collision geoms of the other links are separate, in group 3). A mesh that has
+    one colliding geom on the body is left out even if another geom of the same mesh is visual. A geom
+    that is not a mesh is not read (the contact pads are set by `apply_contact_pad_colliders`).
+    """
+    seen: dict[str, set[str]] = {}
+    colliding: dict[str, set[str]] = {}
+    for geom in range(model.ngeom):
+        if model.geom_type[geom] != MJCF_MESH_GEOM:
+            continue
+        body = model.body(model.geom_bodyid[geom]).name
+        mesh = model.mesh(model.geom_dataid[geom]).name
+        seen.setdefault(body, set()).add(mesh)
+        if model.geom_contype[geom] or model.geom_conaffinity[geom]:
+            colliding.setdefault(body, set()).add(mesh)
+    return {
+        body: meshes - colliding.get(body, set())
+        for body, meshes in seen.items()
+        if meshes - colliding.get(body, set())
+    }
+
+
+def apply_mjcf_collision(stage: Any, model: Any) -> list[str]:
+    """Switch off the USD collision meshes the MJCF does not collide, and return their prim paths.
+
+    The URDF importer gives every link a collision mesh, where the MJCF makes some geoms visual only
+    (`noncolliding_meshes`). The SO-101's base then pressed 2.5 mm into the floor under a root joint that
+    holds it softly, and the contact pushed the base up by that much and tilted it. The collision wrapper
+    is deactivated as `apply_contact_pad_colliders` does, so the visual mesh and the mass the stage
+    authors stay. `model` is the MJCF model MuJoCo simulates; call before physics initialises.
+    """
+    from pxr import Usd, UsdPhysics
+
+    root = stage.GetDefaultPrim().GetName()
+    switched_off = []
+    for body, meshes in noncolliding_meshes(model).items():
+        subpath = _geometry_subpath(stage, body)
+        if subpath is None:
+            continue
+        link = stage.GetPrimAtPath(f"/{root}/Geometry/{subpath}")
+        for child in link.GetChildren():
+            if child.HasAPI(UsdPhysics.RigidBodyAPI):
+                continue  # a nested link
+            shapes = [
+                p.GetName()
+                for p in Usd.PrimRange(child, Usd.TraverseInstanceProxies())
+                if p.HasAPI(UsdPhysics.CollisionAPI)
+            ]
+            if shapes and all(name in meshes for name in shapes):
+                child.SetActive(False)
+                switched_off.append(str(child.GetPath()))
+    return switched_off
 
 
 def articulation_root_path(stage: Any, robot_prim_path: str) -> str:

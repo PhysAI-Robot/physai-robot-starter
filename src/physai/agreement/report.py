@@ -529,6 +529,7 @@ def settings_table(engines: dict[str, dict]) -> str:
                 s["physics_device"],
                 s["render_device"],
                 s["joint_model"],
+                s.get("base_collision", "as the MJCF"),
                 "; ".join(f"{k} {v}" for k, v in s["solver"].items()),
                 engines[e]["meaning"],
             ]
@@ -543,6 +544,7 @@ def settings_table(engines: dict[str, dict]) -> str:
             "physics device",
             "render device",
             "joint model",
+            "collision meshes",
             "solver",
             "what the condition set",
         ],

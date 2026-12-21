@@ -157,6 +157,12 @@ def test_engine_defaults_set_only_what_the_repository_can_set():
     assert robot == {"physics_hz": 60.0, "apply_mjcf_joint_model": False,
                      "articulation_position_iterations": None, "articulation_velocity_iterations": None}  # fmt: skip
     assert scene is None
+    # the SO-101's switch for the base collider is off in the defaults, the ViperX 300 S has none
+    assert overrides("engine_defaults", "isaac", "so101")[0] == {
+        **robot,
+        "apply_mjcf_collision": False,
+    }
+    assert overrides("engine_defaults", "isaac", "viperx300s")[0] == robot
     assert overrides("engine_defaults", "genesis") == ({}, {"timestep": 0.002})
     with pytest.raises(ValueError):
         overrides("calibrated", "mujoco")

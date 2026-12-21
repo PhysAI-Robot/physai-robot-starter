@@ -87,3 +87,7 @@ print timings; the numbers above were taken with wall-clock timers wrapped aroun
   articulation solver settings above (4 position and 0 velocity iterations, on by default); a second run with them
   gave 114.8 ms of physics, 114.1 ms of rendering and 231.3 ms in total (116.3 / 113.8 / 232.3 in the table), so
   the row is unchanged.
+- Isaac Sim's SO-101 has no collider on the base, as in the MJCF (`IsaacEnvConfig.apply_mjcf_collision`, on by default;
+  [DECISIONS.md](DECISIONS.md), D). The cost of physics per control step at 1/600 s without cameras, from the same probe of the agreement report,
+  was 72.8 ms with it and 66.9 and 72.4 ms without it in two sessions: the spread between sessions (6 ms) is larger than
+  the difference, so no change in cost is claimed or ruled out.

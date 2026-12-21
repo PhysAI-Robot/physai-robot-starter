@@ -47,6 +47,7 @@ from ...sim.isaac.description import (
     apply_contact_pad_colliders,
     apply_frames,
     apply_joint_model,
+    apply_mjcf_collision,
     zero_initial_link_velocities,
 )
 from ...sim.isaac.description import import_robot as isaac_import_robot
@@ -116,6 +117,11 @@ class IsaacEnvConfig:
     # The MJCF's armature, joint friction and passive damping on the PhysX joints, which neither importer applies
     # (`sim.isaac.description.apply_joint_model`). False is the engine default (all three 0), for a run beside it.
     apply_mjcf_joint_model: bool = True
+    # Which collision meshes exist: the MJCF's geoms that never collide (`contype` and `conaffinity` both 0: the
+    # whole base) have no collider in the stage, as in MuJoCo (`sim.isaac.description.apply_mjcf_collision`). The
+    # importer gives every link a collider, and the base then pressed 2.5 mm into the floor and was pushed up and
+    # tilted. False keeps the importer's colliders, which is the engine default.
+    apply_mjcf_collision: bool = True
     # The articulation's PhysX solver iteration counts (TGS). None leaves the PhysX default (32 position, 1 velocity).
     # With a velocity iteration the drive sees a spurious velocity and a soft arm settles off its command by an
     # offset that grows as 1/dt^2, and the SO-101 leaves its trajectory in fast all-joint motion at 1/1200 s
@@ -269,6 +275,8 @@ class SO101IsaacEnv:
             int(self.model.jnt_qposadr[cube_joint]) if cube_joint >= 0 else None
         )
 
+        if self.cfg.apply_mjcf_collision:
+            apply_mjcf_collision(self.stage, self.model)
         apply_articulation_solver(
             self.stage,
             self.robot_prim_path,

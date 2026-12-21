@@ -23,6 +23,9 @@ from ..config.compat import with_overrides
 MUJOCO_DEFAULT_TIMESTEP = 0.002
 # What PhysX steps at when nothing sets it.
 PHYSX_DEFAULT_HZ = 60.0
+# Robots whose Isaac Sim env has the `apply_mjcf_collision` switch. The ViperX 300 S needs none: its base collides
+# in the MJCF as well, so the importer's collider is the MJCF's.
+MJCF_COLLISION_ROBOTS = ("so101",)
 
 
 @dataclass(frozen=True)
@@ -102,7 +105,12 @@ def meaning(condition: str, engine: str, robot: str) -> str:
             "newton": "Timestep: 1/600 s (shared), 20 substeps; GPU; the description's solver options.",
             "genesis": "Timestep: 1/600 s (shared), 20 substeps; GPU; the description's solver options.",
             "isaac": f"Timestep: {isaac_rate}; PhysX on the CPU; the MJCF joint model applied; "
-            "TGS with 4 position and 0 velocity articulation iterations; link velocities zeroed at reset.",
+            "TGS with 4 position and 0 velocity articulation iterations; link velocities zeroed at reset"
+            + (
+                "; no collider on a mesh the MJCF never collides (the base)."
+                if robot in MJCF_COLLISION_ROBOTS
+                else "."
+            ),
         }[engine]
     if condition == "engine_defaults":
         return {
@@ -110,15 +118,20 @@ def meaning(condition: str, engine: str, robot: str) -> str:
             "newton": "Timestep: 2 ms (MuJoCo's default, which Newton follows), 17 substeps; the rest as the repository.",
             "genesis": "Timestep: 2 ms (MuJoCo's default, which Genesis follows), 17 substeps; the rest as the repository.",
             "isaac": "60 Hz (PhysX's default step), the MJCF joint model off (armature, joint friction and damping 0), "
-            "PhysX's own articulation solver counts (TGS, 32 position and 1 velocity); link velocities still zeroed at reset.",
+            "PhysX's own articulation solver counts (TGS, 32 position and 1 velocity); link velocities still zeroed at reset"
+            + (
+                "; the importer's colliders kept, base included."
+                if robot in MJCF_COLLISION_ROBOTS
+                else "."
+            ),
         }[engine]
     return "Not run."
 
 
 def overrides(
-    condition: str, engine: str
+    condition: str, engine: str, robot: str = ""
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """The robot config fields and scene overrides a runnable condition sets for `engine`."""
+    """The robot config fields and scene overrides a runnable condition sets for `engine` (and `robot`)."""
     if condition == "matched_by_model":
         return {}, None
     if condition != "engine_defaults":
@@ -129,15 +142,23 @@ def overrides(
             "apply_mjcf_joint_model": False,
             "articulation_position_iterations": None,
             "articulation_velocity_iterations": None,
+            **(
+                {"apply_mjcf_collision": False}
+                if robot in MJCF_COLLISION_ROBOTS
+                else {}
+            ),
         }, None
     return {}, {"timestep": MUJOCO_DEFAULT_TIMESTEP}
 
 
 def build_manifest(manifest_path: str | Path, engine: str, condition: str):
     """The session manifest of one run: no cameras, no policy, `engine`, and what `condition` sets."""
-    robot_config, scene_overrides = overrides(condition, engine)
+    manifest = load_manifest(manifest_path)
+    robot_config, scene_overrides = overrides(
+        condition, engine, manifest.robots[0].robot
+    )
     return with_overrides(
-        load_manifest(manifest_path),
+        manifest,
         policy="idle",
         simulator=engine,
         robot_config={"cameras": [], **robot_config},
