@@ -122,12 +122,11 @@ class IsaacEnvConfig:
     # importer gives every link a collider, and the base then pressed 2.5 mm into the floor and was pushed up and
     # tilted. False keeps the importer's colliders, which is the engine default.
     apply_mjcf_collision: bool = True
-    # The articulation's PhysX solver iteration counts (TGS). None leaves the PhysX default (32 position, 1 velocity).
-    # With a velocity iteration the drive sees a spurious velocity and a soft arm settles off its command by an
-    # offset that grows as 1/dt^2, and the SO-101 leaves its trajectory in fast all-joint motion at 1/1200 s
-    # (docs/DECISIONS.md, D).
-    articulation_position_iterations: int | None = 4
-    articulation_velocity_iterations: int | None = 0
+    # The articulation's PhysX solver iteration counts (TGS). None leaves PhysX's default (32 position, 1 velocity),
+    # which the SO-101 runs: with its base collider off no probe needs other counts (docs/DECISIONS.md, D). The
+    # ViperX 300 S sets its own.
+    articulation_position_iterations: int | None = None
+    articulation_velocity_iterations: int | None = None
     render: bool = True
     headless: bool = True
     cameras: tuple[str, ...] = ("wrist",)

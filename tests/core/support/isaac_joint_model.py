@@ -45,5 +45,9 @@ def assert_articulation_solver_matches_config(env) -> None:
         np.asarray(x).reshape(-1)
         for x in env.articulation.get_solver_iteration_counts()
     )
-    assert position[0] == env.cfg.articulation_position_iterations
-    assert velocity[0] == env.cfg.articulation_velocity_iterations
+    cfg = env.cfg
+    # None leaves PhysX's default counts, 32 position and 1 velocity.
+    want_position = cfg.articulation_position_iterations
+    want_velocity = cfg.articulation_velocity_iterations
+    assert position[0] == (32 if want_position is None else want_position)
+    assert velocity[0] == (1 if want_velocity is None else want_velocity)

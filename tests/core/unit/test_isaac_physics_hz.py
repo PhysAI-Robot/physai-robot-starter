@@ -44,8 +44,11 @@ def test_the_viperx_isaac_env_is_pinned_to_60_hz_whatever_the_scene_timestep_is(
 
 
 def test_the_isaac_articulation_solver_settings_are_the_documented_ones():
-    """4 position and 0 velocity iterations. PhysX's default (32 and 1) leaves the ViperX 300 S's waist off its
-    command by an offset that grows as 1/dt^2 and the SO-101 off its trajectory at 1/1200 s (docs/DECISIONS.md, D)."""
-    for config in (IsaacEnvConfig(), ViperX300SIsaacEnvConfig()):
-        assert config.articulation_position_iterations == 4
-        assert config.articulation_velocity_iterations == 0
+    """The SO-101 runs PhysX's default counts (None). The ViperX 300 S runs 4 position and 0 velocity iterations:
+    with PhysX's default (32 and 1) its waist is left off its command by an offset that grows as 1/dt^2
+    (docs/DECISIONS.md, D)."""
+    assert IsaacEnvConfig().articulation_position_iterations is None
+    assert IsaacEnvConfig().articulation_velocity_iterations is None
+    config = ViperX300SIsaacEnvConfig()
+    assert config.articulation_position_iterations == 4
+    assert config.articulation_velocity_iterations == 0

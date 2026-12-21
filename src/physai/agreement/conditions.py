@@ -100,12 +100,17 @@ def meaning(condition: str, engine: str, robot: str) -> str:
             if robot == "viperx300s"
             else "the shared 1/600 s"
         )
+        isaac_solver = (
+            "TGS with 4 position and 0 velocity articulation iterations"
+            if robot == "viperx300s"
+            else "PhysX's own articulation solver counts (TGS, 32 position and 1 velocity)"
+        )
         return {
             "mujoco": "Timestep: 1/600 s (shared), 20 substeps; CPU; the description's solver options.",
             "newton": "Timestep: 1/600 s (shared), 20 substeps; GPU; the description's solver options.",
             "genesis": "Timestep: 1/600 s (shared), 20 substeps; GPU; the description's solver options.",
             "isaac": f"Timestep: {isaac_rate}; PhysX on the CPU; the MJCF joint model applied; "
-            "TGS with 4 position and 0 velocity articulation iterations; link velocities zeroed at reset"
+            f"{isaac_solver}; link velocities zeroed at reset"
             + (
                 "; no collider on a mesh the MJCF never collides (the base)."
                 if robot in MJCF_COLLISION_ROBOTS

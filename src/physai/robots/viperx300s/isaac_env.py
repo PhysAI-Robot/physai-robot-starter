@@ -95,6 +95,12 @@ class ViperX300SIsaacEnvConfig(IsaacEnvConfig):
     # (the cube slides 42 mm; the same cell passes after a hold and two picks). The cause is not found
     # (docs/DECISIONS.md, D).
     physics_hz: float | None = 60.0
+    # The articulation's PhysX solver counts (TGS). With PhysX's default (32 position, 1 velocity) the waist settles
+    # off its command by an offset that grows as 1/dt^2, and 4 and 0 remove it. Not re-measured with the defaults
+    # since the SO-101's base collider was switched off; the ViperX's base collider is the MJCF's, so that switch
+    # does not apply to it (docs/DECISIONS.md, D).
+    articulation_position_iterations: int | None = 4
+    articulation_velocity_iterations: int | None = 0
     # None keeps the MJCF's own +-35 N finger force limit (the SO-101's 0.3 is its units).
     gripper_force_limit: float | None = None
     cube_x_range: tuple[float, float] = DEFAULT_CUBE_X_RANGE
