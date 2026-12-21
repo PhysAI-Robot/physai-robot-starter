@@ -85,6 +85,7 @@ transports are registry-driven (`robots.adapters.register_adapter()`).
 | `physai.policy` | Control-rate `Action` production, core baselines (`constant`, `constant_twist`, `replay`), `PlanRunner`, the policy registry | Task scoring, robot discovery, checkpoint-backed inference |
 | `physai.control` | Action resolution, capability checks, rate limiting | High-level planning or task semantics |
 | `physai.data` | Episode recording, dataset and checkpoint metadata, evaluation, the Gymnasium adapter | Simulation decisions or model inference |
+| `physai.agreement` | The agreement report ([DECISIONS.md J](DECISIONS.md#j-what-the-framework-guarantees-and-which-tasks-belong-in-it)): the named conditions, the probes, the engines' read-backs, the free-motion trajectory, the arithmetic and the tables. `numerics`, `trajectory` and `report` import no simulator | Setting an engine's parameter, or choosing one to make a number agree |
 | `physai.bridge` | ROS2 transport, topic and message mapping, timing, ROS2-backed adapters | Physics, task semantics or model inference |
 | `physai.runtime` | Composition (`create_runtime`, `create_session`), compatibility checks, the episode rollout (`run_episode`) | Robot-specific physics, task reward or model inference |
 | `physai.web` | The one `Host`, the FastAPI client surface, telemetry, the static browser client | Simulator selection or robot construction |
@@ -104,7 +105,7 @@ Declared in `pyproject.toml`'s `[tool.importlinter]`, checked by `uv run lint-im
 | `physai`, `scripts/` and `tests/core/` must not import `research` | A plugin registers itself into a core registry on import, loaded by name from the manifest's `plugins:`; checked by an AST test, since `research/` may be absent |
 | `physai.robots.description` and `physai.sim.workspace` must not import `mujoco` or Isaac | Every engine's builder reads them ([DECISIONS.md C](DECISIONS.md#c-sim-neutral-data)) |
 | Only `physai.sim.isaac` and the arms' `isaac_env` modules (`robots.so101`, `robots.viperx300s`) may import `isaacsim`, `omni`, `pxr` | Isaac is optional and GPU-only ([D](DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine)) |
-| Only `physai.sim.newton` may import `newton` or `warp` | Newton is optional ([I](DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics)) |
+| Only `physai.sim.newton` may import `newton` or `warp` | Newton needs an NVIDIA GPU, though `uv sync` installs it ([I](DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics)) |
 | Only `physai.sim.genesis` may import `genesis`, and only when an env or renderer is built | Genesis is an optional extra ([I](DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics)); the laziness is checked by a test beside the import-linter one |
 | `physai.sim.mujoco`, `isaac`, `newton` and `genesis` must not import each other; Isaac must not import `mujoco` | Peer engines; `physai.robots.rendering` pairs a simulator with another one's renderer |
 | A robot-name branch in generic code is a bug | `SharedWorld`, `Host` and the web client resolve behavior through `RobotSpec` capabilities or a registry. Enforced by review, not import-linter |
@@ -369,4 +370,8 @@ rechecking pad geometry, joint limits, contact behavior and reachable area.
 - Isaac is single-cube and observation-only ([DECISIONS.md D](DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine));
   a manifest combining `simulator: isaac` with an unsupported feature is rejected at load.
   Data-collection scripts built on the session take no `--sim`.
+- Newton and Genesis take no `domain_randomization`, and Genesis is checked on single-cube scenes only
+  ([DECISIONS.md I](DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics)). The web viewer's camera panels come from a MuJoCo camera thread
+  (`web/cameras.py`): `--render genesis` is refused with `--viewer` and `--serve`, and `--render newton`
+  does not change the panels.
 - `SO101ROS2Node.handle_cartesian_target()` exists but is not bound to a ROS2 service.

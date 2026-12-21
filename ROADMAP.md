@@ -16,6 +16,8 @@ In order:
 - [ ] Push-T on the remaining engines.
 - [ ] Sorting on Newton, Genesis World and Isaac Sim.
 
+A task joins the framework with its agreement check on every engine ([DECISIONS.md J](docs/DECISIONS.md#j-what-the-framework-guarantees-and-which-tasks-belong-in-it)); a task that only one study needs stays in that study's plugin.
+
 ## Robots
 
 - [x] SO-101 arm: MuJoCo, Isaac Sim, Newton and Genesis World backends, FK/IK, safety layer.
@@ -26,7 +28,7 @@ In order:
 ## Simulation engines
 
 - [x] MuJoCo as the default engine.
-- [x] Isaac Sim as an optional peer engine (local RTX GPU, never installed by CI), with sim-to-sim parity checks.
+- [x] Isaac Sim as an optional peer engine (local RTX GPU, never installed by CI); the pick-and-place parity test against MuJoCo is still open under Next.
 - [x] Newton as a third engine, and a renderer chosen apart from the physics (`--sim`, `--render`).
 - [x] Genesis World as an optional fourth engine and renderer, for the SO-101 and the ViperX 300 S on single-cube scenes.
 
@@ -34,7 +36,7 @@ In order:
 
 - [x] Single-cube pick-and-place (fixed target), three-cube sorting and a three-cube stack (`stack_cubes`, SO-101).
 - [x] Seeded domain randomization (lighting, camera shift, clutter, distractors).
-- [x] Spawn sampling for cube and place target over the reachable workspace (the region `scripts/workspace_map.py` reports), shared by both engines.
+- [x] Spawn sampling for cube and place target over the reachable workspace (the region `scripts/workspace_map.py` reports), shared by all engines.
 - [x] Minimum cube-to-target distance option.
 - [x] `randomize_target` on Isaac Sim.
 - [ ] Object variation: size, shape, then multi-object scenes.

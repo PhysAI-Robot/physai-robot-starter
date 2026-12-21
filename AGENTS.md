@@ -56,23 +56,17 @@ boundaries merely to make a local test pass.
 - Reuse the shared contracts before introducing a new message shape.
 - Add an explicit adapter when a model or embodiment needs a different space;
   do not silently reshape shared arrays.
-- Keep approach-specific implementations (scripted experts, visual servo,
-  ACT/LeRobot, VLA checkpoints, VLM planners, study scenes and tasks) in a
-  plugin module, for this project under `research/<topic>/`, not under
-  `src/physai`. Code in `src/physai`, `scripts/` and `tests/core/` must never
-  import from `research/` — a plugin registers itself with the relevant core
-  registry (`physai.robots.registry`, `physai.policy.registry`,
-  `physai.planner.registry`, scenes, tasks) on import, and a manifest loads it
-  by name under `plugins:` ([DECISIONS.md G](docs/DECISIONS.md#g-plugins-load-by-name-from-the-manifest-core-ships-a-demo-policy)).
-  This is checked by `tests/core/boundaries/test_import_boundaries.py` (an AST
-  scan for the research rule, import-linter via `uv run lint-imports` for the
-  other rules). Research-only scripts and tests live in `research/`, not here.
-- `research/` is a git-ignored folder holding a separate plugin repository: `physai-study-NN`
-  for a published study, or your own repository
+- Keep approach-specific implementations (scripted experts, visual servo, ACT/LeRobot, VLA checkpoints, VLM
+  planners, study scenes and tasks) in a plugin module under `research/<topic>/`, never under `src/physai`;
+  code in `src/physai`, `scripts/` and `tests/core/` must never import from `research/`. The rule, its
+  checks and the registries are in [ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+  [DECISIONS.md A](docs/DECISIONS.md#a-research-code-lives-outside-the-core-package) and
+  [G](docs/DECISIONS.md#g-plugins-load-by-name-from-the-manifest-core-ships-a-demo-policy); which tasks belong in
+  core is [J](docs/DECISIONS.md#j-what-the-framework-guarantees-and-which-tasks-belong-in-it).
+- `research/` is a git-ignored folder holding a separate plugin repository
   ([DECISIONS.md F](docs/DECISIONS.md#f-research-is-a-folder-you-fill-with-a-plugin-repo-a-paper-ships-as-its-own-repo)).
-  It has its own git history; commit there, not in this repository, and pin a milestone with a
-  tag in both. Scripts, `tests/core` and CI must keep working when it is absent; core tests use
-  the core `demo` policy, never a research one.
+  Commit there, not in this repository, and pin a milestone with a tag in both. Scripts, `tests/core` and CI
+  must keep working when it is absent; core tests use the core `demo` policy, never a research one.
 - Prefer the smallest compatible change and avoid unrelated refactors.
 - Do not commit downloaded assets, model snapshots, demonstrations, videos, or
   generated plans.

@@ -100,7 +100,7 @@ What this is not, so results are not over-read:
   On the maintainer's RTX 3060 the arm holds its home pose, both fingers close and reopen, and the
   per-episode render check (`robot_is_rendered`) passes: Isaac draws the arm, both fingers and the cube
   in the front and `video` views, from its own state and, with `--render isaac`, from MuJoCo's or
-  Newton's. An earlier session in which no arm was drawn did not recur. The scripted expert is
+  Newton's. The scripted expert is
   MuJoCo-only (it runs on Newton, and Isaac draws its episodes), so the research pick and place has not
   been run on Isaac physics for this arm. Core's scripted planner does grasp, lift and hold the cube there
   (`tests/core/acceptance/test_held_cube.py`: the cube moves 0.00 mm in 60 s).
@@ -111,6 +111,10 @@ What this is not, so results are not over-read:
   compensation and equality-constrained fingers); the scripted expert succeeds on it
   (`uv run python -m pytest tests/core/acceptance/viperx300s/test_viperx300s_newton.py -q`). With
   `--sim mujoco|newton --render isaac` Isaac draws the arm and both fingers from the other engine's state.
+- **Genesis** (`--sim genesis`, `--render genesis`) loads the same MJCF into Genesis' rigid solver with the arm's
+  `sim_overrides.genesis` ([decision I](DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics)): `box_box_detection` stops the cube tipping over on
+  release, and gravity compensation is applied per entity, so the arm is a separate entity from the cube. A
+  control step takes about 40 ms, against 1 to 4 ms on MuJoCo.
 - The wrist camera pose is the D405 mount of the Menagerie `aloha` model expressed on this arm's
   gripper link; it is a plausible mount, not a calibrated one.
 

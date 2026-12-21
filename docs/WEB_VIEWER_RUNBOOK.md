@@ -45,6 +45,10 @@ send control commands, so keep it on a private network or behind an authenticate
 [DECISIONS.md D](DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine)). The header badge shows
 which simulator runs the session.
 
+**Renderer.** The camera panels are drawn by a MuJoCo camera thread whichever `--render` is chosen.
+`--render genesis` with `--viewer` or `--serve` is refused with a message, and `--render newton` is accepted but
+does not change the panels. Record with `--video` to draw with another renderer.
+
 **GitHub Codespaces.** `.devcontainer/devcontainer.json` installs the OSMesa libraries, runs
 the locked `uv sync`, fetches the SO-101 assets and sets `MUJOCO_GL=osmesa`; port 8000 is
 forwarded (keep it `Private`). Start the host with `--policy demo --serve`. This

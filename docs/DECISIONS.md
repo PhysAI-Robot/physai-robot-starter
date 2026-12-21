@@ -17,11 +17,9 @@ technique needs a package and a registration call, never a core change.
 
 Core never imports `research/`: not `src/physai`, not `scripts/`, not `tests/core/` (an AST scan
 in `tests/core/boundaries/test_import_boundaries.py`, because `research/` may be absent and
-import-linter cannot check a missing package). The other
-dependency rules (`sim` must not import ROS2, `policy`/`tasks`/`planner` must not import MuJoCo,
-the engines must not import each other) are declared in `pyproject.toml`'s
-`[tool.importlinter]` and checked by `uv run lint-imports` and the same test file, so
-`pytest tests/ -q` fails on a violation.
+import-linter cannot check a missing package). The other dependency rules are declared in
+`pyproject.toml`'s `[tool.importlinter]` and listed under
+[Dependency direction](ARCHITECTURE.md#dependency-direction); `pytest tests/ -q` fails on a violation.
 
 ## B. The manifest is the only run description
 
@@ -51,7 +49,7 @@ validation rules are in the module docstring.
 
 ## C. Sim-neutral data
 
-Everything both engines read is free of any simulator SDK (import-linter enforces it):
+Everything the engines read is free of any simulator SDK (import-linter enforces it):
 
 - `physai.robots.description.RobotDescription`: frames, cameras, contact pads, actuators and
   per-simulator `sim_overrides`, loaded from one `description.yaml` per robot (metres, `wxyz`
@@ -64,7 +62,7 @@ Everything both engines read is free of any simulator SDK (import-linter enforce
   this needed a decision.
 - `physai.sim.workspace`: `WorkspaceConfig` (table, target, front camera, `cubes()`), `CubeSpec`
   and the shared constants (`TABLE_FRICTION`, `CUBE_FRICTION`, `TARGET_RGBA`,
-  `FRONT_CAMERA_FOVY_DEG`), so a value both engines must agree on is written once and a test
+  `FRONT_CAMERA_FOVY_DEG`), so a value the engines must agree on is written once and a test
   checks the compiled MuJoCo scene against it.
 
 ## D. Isaac Sim is an optional peer engine
@@ -79,7 +77,7 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
 - **Selection.** `RobotDescriptor.simulators` (default `("mujoco",)`; the SO-101 and ViperX 300 S also `isaac`, `newton` and `genesis`) and the
   manifest's top-level `simulator`, validated at load: every robot must support it, and Isaac
   rejects a `world` block, `backend: ros2_sim` and any `viewer.mode` but `none`. `--sim isaac`
-  overrides any manifest, so `so101_single_cube_fixed_place.yaml` is the one session both engines
+  overrides any manifest, so `so101_single_cube_fixed_place.yaml` is the one session all engines
   run.
 - **Same scene.** `IsaacEnvConfig.scene` takes the scene MuJoCo builds from; the per-seed cube
   and target positions come from `layout.draw_xy`, pinned by `golden_layouts.json`. Limits:
@@ -107,6 +105,98 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   On Windows `torch` comes from the `cu128` index. `OMNI_KIT_ACCEPT_EULA=YES` is set by the person running
   Isaac, never by this repo, and the Isaac tests skip without it (the Newton tests skip without an NVIDIA GPU).
   `lerobot`'s `draccus` installs a top-level `tests` package, hence `tests/__init__.py`.
+- **All four engines step physics at 1/600 s; the ViperX 300 S on Isaac Sim is the one exception.**
+  `DEFAULT_TIMESTEP` (`sim/mujoco/scenes/common.py`) is 1/600 s, the one value every engine follows: MuJoCo takes it
+  as its model's timestep, Newton and Genesis follow the MuJoCo model, and `IsaacEnvConfig.physics_hz` is
+  `1 / timestep` of the scene (a number set in the config overrides it). That is 20 substeps per 30 Hz control step
+  and a control period of exactly 1/30 s on every engine (`control_dt` and `1 / control_hz` agree; at the former 2 ms
+  it was 17 substeps and 34 ms, 29.4 Hz where the manifests said 30). A manifest's `scene.overrides.timestep`
+  replaces the default, so one number still moves all four. Why 1/600: in a timestep ablation over the four
+  engines the gap between them was smallest and flat there (joint RMS against MuJoCo of
+  the same step: Isaac 0.67 mrad, Newton 0.18, Genesis 0.09; at 2 ms Newton's and Genesis' gaps rise to 0.40 and
+  0.25 and the control period is 34 ms), Isaac's own run at 1/1200 s had a 0.2 rad excursion in a fast all-joint
+  sine under PhysX's default solver (see the solver bullet below), and the contact time constants (pads 4 ms, cube and table 10 to 20 ms) stay above the 2 x dt floor of
+  MuJoCo, mujoco-warp and Genesis (3.3 ms), so no engine clamps them silently. **Study 01 numbers were taken with
+  a 2 ms timestep, Isaac Sim at 60 Hz (2 substeps) and GPU dynamics**; the research manifests still set
+  `timestep: 0.002`, and `physics_hz: 60` in the Isaac robot config gives the 60 Hz (GPU dynamics is no longer a
+  setting, see the next bullet; the Isaac solver settings of the bullets below also differ from what study 01 ran).
+  The price on Isaac Sim is time: PhysX on the CPU costs a roughly fixed few
+  milliseconds per `SimulationManager.step()` call, so physics is about 116 ms per control step with two cameras on an
+  RTX 3060 laptop ([BENCHMARK.md](BENCHMARK.md)) against about 13 ms at 60 Hz.
+  **The exception.** `ViperX300SIsaacEnvConfig` pins `physics_hz` to 60 (a test reads it). With PhysX's default
+  articulation solver the waist settles off its command with nothing moving, by an offset that grows as 1/dt^2:
+  0.0013 rad at 60 Hz, 0.023 at 250, 0.088 at 500 and 0.12 at 600 Hz (0.0022 to 0.135 rad without the MJCF joint
+  model, 60 to 500 Hz). The solver settings of the next bullets remove it (the waist holds HOME within 4 mrad at 600 Hz)
+  and the ViperX's picks lift at step 88 to 90, but `test_held_cube[viperx300s-isaac]` at 600 Hz still fails with
+  them on seed 0, the first episode of a fresh process: the cube slides 42 mm in the 60 s hold (35 mm with 12 position
+  iterations) while the other seeds hold at 0.00 mm, and the same loop passes with 0.00 mm on all four seeds when it
+  follows a hold and two picks. The cause of that slip is not known, so the ViperX 300 S on Isaac Sim does not run the
+  shared timestep and its numbers are not comparable with the other engines' at that step. The SO-101 does not have
+  the problem (7e-5 rad at 500 Hz). On MuJoCo, Newton and Genesis the ViperX 300 S uses the shared 1/600 s.
+- **PhysX runs on the CPU; the GPU is for rendering.** `IsaacSimulationCore` calls
+  `SimulationManager.set_device("cpu")` before physics is initialized, which authors `enableGPUDynamics` false and
+  the `MBP` broadphase on the physics scene. Without it Isaac Sim 6.2.0.0's scene defaults are GPU dynamics and a GPU
+  broadphase, while `SimulationManager.get_device()` still says `cpu` (with readback on it does not look at the
+  scene), so check the device on the scene. The device changes results: at 500 Hz, with GPU dynamics and the GPU
+  broadphase authored on the scene, the SO-101's joint trajectory differs from the CPU one by 1 mrad RMS (up to
+  0.04 rad in 0.3 rad steps) and physics takes about 2.2 times longer per control step (130 against 58 ms, no
+  cameras), while a resting cube ends at the same place. Isaac Sim numbers measured before this was set need
+  re-measuring before they are compared.
+
+- **Isaac Sim's joints carry the MJCF's joint model, and a switch turns it off.** Neither importer applies the
+  armature, the joint friction (`frictionloss`) or the passive damping of the MJCF (all read back 0 on this build;
+  the SO-101's MJCF has 0.028 kg.m^2, 0.052 N.m and 0.60 N.m.s/rad on every joint, the ViperX 300 S's 0 to 0.251,
+  0 to 1.74 and 0.78 to 10). `sim.isaac.description.apply_joint_model` sets them on every dof from values the env
+  reads from the MJCF at runtime, none typed in: armature as PhysX's joint armature, `frictionloss` as its static and
+  dynamic joint friction effort (equal), and the velocity damping MuJoCo applies (the joint's `damping` plus the
+  position actuator's `kv`) as PhysX's viscous coefficient minus what the drive damping already carries, so the
+  SO-101 (drive damping = `kv`) gets its 0.6 and the ViperX 300 S (drive damping = the joint's `damping`) none.
+  Adding the passive damping to the drive damping instead does not work (the step overshoot was 190 to 330 mrad against MuJoCo's 57 to 83). The
+  mapping is an approximation (PhysX's static/dynamic friction pair is not MuJoCo's smoothed dry friction), and it
+  is sensitive: a viscous coefficient off by 1e-7 changed one trajectory by up to 3 mrad, which is why it is rounded
+  to 6 decimals. `IsaacEnvConfig.apply_mjcf_joint_model` (default `True`) switches it off, which is the engine
+  default and stays runnable beside the matched one ([J](#j-what-the-framework-guarantees-and-which-tasks-belong-in-it)).
+  Effect on the SO-101: the Isaac-minus-MuJoCo joint RMS over the trajectory goes from
+  3.3-15 mrad (per joint) to 0.2-1.0 mrad, and the arm holds at 1200 and 1500 Hz, where it collapses without the model.
+  `reset()` zeroes the joint velocities, because `initialize_physics` keeps the last ones (up to +-10 rad/s at the
+  first reset of a process, the previous episode's afterwards) and with armature they carried the arm 0.16 rad away
+  from HOME in the first control step.
+
+- **The articulation's PhysX solver runs 4 position and 0 velocity iterations (TGS), and a reset starts from zero link
+  velocities.** Neither importer applies `PhysxArticulationAPI`, so the counts were PhysX's schema defaults (32 and 1)
+  and under them three things went wrong: the ViperX 300 S's waist (and the elbow and
+  wrist angle) settled off its command with nothing moving, by an offset that grows as 1/dt^2 (0.0013 rad at 60 Hz,
+  0.12 rad at 600 Hz; the reason it was pinned to 60 Hz); the SO-101 left its trajectory by up to 0.21 rad on
+  `shoulder_lift` in a fast all-joint sine at 1/1200 s; and the first observation of the first reset in a process was
+  27 mrad off HOME on the elbow. `IsaacEnvConfig.articulation_position_iterations` (4) and
+  `articulation_velocity_iterations` (0) author the counts (`None` leaves PhysX's default, which is how to run it
+  beside the matched setting), and `reset()` zeroes the link velocities that Isaac Sim writes back to the stage from
+  uninitialised memory (hundreds of rad/s, different in every process) before the next initialisation. The counts
+  came from a sweep judged by criteria written before it, not by agreement with another engine: of 0, 1 and 4 velocity
+  iterations only 0 removes the offset (0.00, 0.12 and 0.28 rad at 32 position iterations), PGS removes it too but
+  leaves the SO-101's sine 2 mrad RMS off its own 1/600 s run, and of the position counts tried with 0 velocity
+  iterations (1, 4, 8, 12, 16, 20, 24, 28, 32 and more) only 4 passed every criterion: 8 and 16 lift the cube of seed
+  900 late (step 151 and 162 against 90), 12 lets the cube of seed 0 slip 35 mm in `test_held_cube[viperx300s-isaac]`,
+  20 lets the SO-101's held cube creep 0.012 mm, 24 and 28 leave the elbow 5.7 and 10.6 mrad off HOME (inside the
+  elbow's 16 mrad friction band, which makes that criterion sensitive), and 1 and 2 were not carried past the hold.
+  With 4 the ViperX 300 S holds HOME within 3.9 mrad at 600 Hz and its picks lift at step 88 to 90, but its
+  held-cube test still fails there (previous bullet), so the pin stays; the SO-101's 1/1200 s run differs from
+  its 1/600 s run by at most 0.4 mrad RMS (7.3 mrad in a sample), its first observation is within 0.9 mrad of HOME on
+  every reset, the held cube creeps at most 0.007 mm in 30 s, Isaac's joint RMS against MuJoCo at 1/600 s falls from 0.67 to 0.47 mrad, and the physics cost per control
+  step is unchanged (67 ms without cameras). **What is known about the cause:** it needs a contact between the robot and the static surface it stands
+  on and a TGS velocity iteration: switching off the table's collider removes the ViperX offset (0.12 to 0.0000 rad),
+  switching off the ground's removes the SO-101's sine excursion and its first-reset kick, switching off the cube's
+  does nothing, and a ViperX without a table, a clean six-joint chain of the same gains in an empty PhysX scene, and
+  PGS show no offset. Not the drive law (rewriting the target each step changes nothing), the armature, gravity,
+  the articulation's self-collision flag or the garbage velocities (clearing them alone leaves the ViperX offset). **Not
+  known:** why the ViperX's seed 0 slips at 600 Hz in a fresh process, which contact and why it produces a constant force growing as 1/dt^2 (the velocity PhysX reports for
+  the waist times dt is the same 0.005 rad at 60 and at 600 Hz while its position does not move), whether filtering the collision between the base and
+  its surface would remove it without changing the solver (not tried as a setting), and whether another count between
+  the ones swept would do as well. The effect of the settings on a robot that touches more than its base is not
+  measured. Study 01's Isaac Sim numbers were taken with the PhysX default solver, no joint model and the
+  uninitialised start velocities, so they are not reproduced by the defaults: `articulation_position_iterations` and
+  `articulation_velocity_iterations` set to `None`, `apply_mjcf_joint_model` false and `physics_hz` 60 give the solver
+  and the rate, the velocity zeroing at reset has no switch.
 
 ## E. One `Host`, a frozen desktop viewer, record and replay through the data path
 
@@ -227,13 +317,13 @@ policy can be measured against a change of physics, of renderer, or both (`--sim
     defaults roughly double the joint tracking error.
   - ViperX 300 S: `implicitfast`, elliptic with `impratio` 30, no no-slip pass, torsional friction,
     `enable_mujoco_compatibility`, and `box_box_detection`. The last one matters most: without the
-    dedicated collider for the box pads on the box cube, the cube tips over as it is released and ends
-    27 mm from where MuJoCo leaves it in 9 of 10 seeds.
+    dedicated collider for the box pads on the box cube, the cube tips over as it is released (14 of 20 seeds in the tuning audit) and ends
+    about 19 mm from where MuJoCo leaves it on average.
 
   With them the core `demo` places the cube in 10 of 10 seeds on both arms, on average 0.9 mm (SO-101)
   and 0.6 mm (ViperX) from where MuJoCo leaves it, a held cube moves at most 0.4 mm in 60 s, and a run
   repeats bit for bit on one machine. It costs about 40 ms per control step on an RTX 3060 (MuJoCo:
-  about 1 to 4 ms). No per-geom tuning is needed. Limits: checked on single-cube scenes, no
+  about 1 to 4 ms). The settings are per engine and matched to MuJoCo, not measured against a physical value ([J](#j-what-the-framework-guarantees-and-which-tasks-belong-in-it)); there is no per-geom tuning. Limits: checked on single-cube scenes, no
   `domain_randomization`, a free joint's `qvel` is Genesis' velocity as it stands.
 - **Gravity compensation is per entity in Genesis.** The ViperX env cancels gravity on the arm's bodies
   (`gravcomp`, without which the arm sags 20 mm at the pinch point), which Genesis does not read and
@@ -308,3 +398,18 @@ policy can be measured against a change of physics, of renderer, or both (`--sim
   damping ratio of 3 on the pads and the cube bring the drift to at most 1.4 mm over ten seeds (60 s after a
   10 s settle; 1.3 mm in the test's four). Damping the pads alone is worse (2.9 mm), because MuJoCo averages the two geoms' `solref`.
   No-slip is not the fix here: it drops the ViperX's cube.
+
+## J. What the framework guarantees, and which tasks belong in it
+
+Goal: a comparison across engines is worth reading only if the episode is the same on each of them. This decision says how the framework shows that, and which tasks it carries.
+
+- **A task belongs in the core when it must run, and pass an agreement check, on every engine for results to be comparable.** Its definition, its scene on each engine, its success rule and the check live in this repository. A task that exists only because one policy or experiment needs it stays in a plugin ([A](#a-research-code-lives-outside-the-core-package)). A new task enters the core together with its check, because every task adds upkeep on four engines and on each robot that supports it.
+- **Agreement is stated by level, not as one number.** From the most basic: the model (forward kinematics, masses, joint limits and camera poses, identical on every engine); motion without contact; resting contact (a cube on the table, a held cube for 30 s); the outcome of the task; the rendered image. A claim says up to which level the engines agree and how large the difference is at the next one.
+- **Functional agreement, SO-101 single-cube pick and place with the core `demo` policy.** A seed counts as placed when the cube ends inside the target pad (horizontal distance below the 40 mm success tolerance), at table height, and with its starting up-axis within 15 degrees of vertical (a turn about the vertical axis does not count). Finer agreement is the difference in the final cube position between engines on the same seed, inside the pad, compared with each engine's own run-to-run noise. The tolerance for it is fixed from the first measurement and written here.
+- **Settings are matched once, then frozen, and the engine defaults are reported beside them.** Settings that follow from physics (a held cube must not creep, a static hold, kinematics) may be fitted on the setting-check seeds 900-999. A setting chosen to match another engine is recorded as such. The test seeds 10000-10099 (100 episodes per engine) are run after the settings are fixed and never change one. Every report gives both conditions, so the reader sees how much of the agreement comes from matching.
+- **What is matched is physics, measured by probes; the task outcome only verifies.** A setting is chosen so that a physical quantity agrees across engines: held-cube creep and grip force against friction, resting-cube height and penetration, the sliding distance of a pushed cube, free motion of the joints. These probes do not depend on a task, so one set serves every task. The task outcome (placed or not, the final cube position) is read on the test seeds after the settings are frozen and is never used to choose a setting; otherwise agreement on the outcome would hold by construction. A task adds a probe only when it uses a contact regime the existing probes do not cover (sliding, for pushing and sorting), and a regime without a probe is listed as not covered.
+- **Three conditions are reported, and each states what was set.** (1) Engine defaults. (2) Matched by model: values read from the same description for every engine (timestep, joint armature, friction and damping, device, solver iterations chosen by stability criteria that do not look at another engine), nothing fitted. (3) Calibrated: parameters fitted to a physical probe, listed with their values and the probe used. The difference between (1) and (2) is the part of the gap that comes from setup, the difference between (2) and (3) is what fitting removes, and what is left after (3) is the engine's own behaviour. That remainder is reported as a residual and not tuned away (for example the height of a resting cube, which differs from MuJoCo's by up to about 0.13 mm at every timestep).
+- **No engine is the reference for truth.** Settings are matched to MuJoCo's because the scenes were built there. Only physics itself (kinematics, a resting cube, free fall) gives an answer that does not depend on another engine.
+- **The grip is measured, not tuned to a common value.** For each engine, the lowest gripper force cap that holds the cube for 30 s and the highest that still carries it to the target are reported. An engine whose range is empty is a result.
+- **One command produces the report.** `scripts/agreement_report.py` ([README](../README.md#agreement-between-the-engines)) runs the probes above for one robot on the four engines under the three conditions, each probe twice and each run in a process of its own, and writes per level each engine's numbers against MuJoCo's with the engine's own repeat beside every gap, the settings each run read back from its engine (timestep, substeps, control period, devices, joint model, solver, seeds), and a flag on a pair that does not share its timestep, which is never combined with the others. It only measures: it sets no value to make a number agree. The condition `calibrated` is reserved and reads "not run" until something is fitted; a calibrated run must record, beside each number, the parameter, its value and the probe it was fitted to. The sliding contact of a pushed cube has no probe yet and is listed as not covered.
+- **Scope so far:** one robot, one task, one policy. The numbers of the first measurement are added here when it is done.

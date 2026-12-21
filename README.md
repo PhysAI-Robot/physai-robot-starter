@@ -114,6 +114,7 @@ and troubleshooting (including WSL2 and dual-GPU Windows).
 | `report_evaluation.py` | summarize evaluation JSON as Markdown; `--require-all-success` and `--expect-episodes` turn it into a gate |
 | `plan_task.py` | print the plan a planner makes for a manifest's scene (SO-101 and ViperX 300 S) |
 | `workspace_map.py` | map the cube positions the robot can grasp, to size a manifest's spawn range |
+| `agreement_report.py` | measure how far the engines agree with MuJoCo on one robot, level by level, under named conditions ([below](#agreement-between-the-engines)) |
 
 A policy checkpoint is a folder, or a Hugging Face reference that downloads one:
 `--checkpoint hf:<owner>/<repo>/<subfolder>[@<revision>]` fetches only that subfolder into
@@ -130,6 +131,34 @@ Every script documents its flags with `--help`. Other tools: `fetch_assets.py`, 
 `show_ros2_contract.py`, `teleop_keyboard.py`, `benchmark_ik.py`, `export_scene.py`, `run_web.py` (browser
 viewer for a running host, see the [web viewer runbook](docs/WEB_VIEWER_RUNBOOK.md)) and the TurtleBot4
 navigation tools in the [robot runbooks](docs/ROBOT_RUNBOOKS.md).
+
+## Agreement between the engines
+
+```bash
+uv run python scripts/agreement_report.py --quick --engines mujoco newton --conditions matched_by_model   # a smoke test
+uv run python scripts/agreement_report.py                        # SO-101, all four engines, all conditions
+uv run python scripts/agreement_report.py --manifest configs/manifests/viperx300s_single_cube_fixed_place.yaml
+uv run python scripts/agreement_report.py --engines isaac --probes free_motion --conditions matched_by_model --force
+```
+
+For the manifest's robot the command runs physics probes on each engine: the model (forward kinematics, masses,
+inertias, joint limits, drive gains, camera poses), free motion (one long joint trajectory), the first observation
+after `reset()`, a cube resting on the table for 10 s and a cube held by the gripper for 30 s. The cost of a physics
+step comes from the free-motion run. Each probe runs twice, each run in a fresh process (20 s before it, 60 s before an
+Isaac Sim run: `--pause`, `--isaac-pause`), so the difference between the two is the noise a gap is read against. The
+conditions are `engine_defaults` (what the repository can still leave at the engines' own values), `matched_by_model`
+(the repository defaults) and `calibrated` (reserved, shown as not run); [decision J](docs/DECISIONS.md#j-what-the-framework-guarantees-and-which-tasks-belong-in-it)
+says what each is for.
+
+It writes `report.md`, `report.json` and one JSON file per run (plus the free-motion samples) to
+`outputs/agreement/<robot>` (git-ignored; `--out` moves it). The Markdown has an overview of one number per level,
+and per condition the settings every engine ran with (read back from the engine: timestep, substeps, control period,
+devices, joint model, solver), then a table per level: each engine's number against MuJoCo's with the engine's own
+repeat beside it. A pair that does not share its timestep, as the ViperX 300 S on Isaac Sim (pinned to 60 Hz) does not,
+carries `(!)` and its reason; the free-motion gaps leave out the first 125 samples (4.2 s). Sliding contact (a pushed
+cube) has no probe and is listed as not covered. `--quick` shortens the trajectory, uses one seed, one run and a 5 s
+hold: a smoke test, not a report. Runs already stored are skipped; `--force` runs them again and `--report-only`
+rebuilds the tables. Isaac Sim needs its EULA accepted, as for any Isaac Sim run.
 
 ## Supported robots
 
@@ -155,35 +184,26 @@ finally:
     runtime.close()
 ```
 
-## ROS2, Isaac Sim, Docker
+## Engines, ROS2, Docker
 
+- **Engines.** MuJoCo and Newton come with `uv sync` (Newton needs an NVIDIA GPU and is pinned to the version Isaac Sim
+  6.2.0.0 pins, so one environment holds all four); Isaac Sim and Genesis World are the extras `isaac` and `genesis`
+  (`uv sync --extra isaac`, `uv sync --extra genesis`). `--sim` picks the physics and `--render` the camera renderer, in
+  any pairing, for example `uv run python scripts/run_sim.py --sim newton --render isaac --policy demo --video`.
+  The first Newton or Genesis run compiles kernels (a few minutes, cached after). The viewer's own camera panels
+  (`--viewer`, `--serve`) are always drawn by MuJoCo, and `--render genesis` is refused there. Limits and results per
+  engine: [decision D](docs/DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine) (Isaac Sim) and
+  [decision I](docs/DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics).
+- **Isaac Sim** (optional, local RTX GPU): set `OMNI_KIT_ACCEPT_EULA=YES` yourself, then add `--sim isaac` to `run_sim.py` or
+  `eval_policy.py` (observation-only policies, single-cube scene). With Isaac Sim installed,
+  `fetch_assets.py --robot <robot>` also imports the robot into USD (`assets/<robot>/usd/`); a run stops with the command
+  to rerun if that USD is missing or was written by another Isaac Sim version (`--force` rewrites it), so fetch again
+  after installing or upgrading `isaacsim`. The packages are large, and `uv` gives up on a download after 30 s by
+  default (`Failed to download ... network timeout`): rerun with `$env:UV_HTTP_TIMEOUT=600` in PowerShell or
+  `export UV_HTTP_TIMEOUT=600` in bash. Downloaded packages are cached, and a failed sync leaves the environment as it was.
 - **ROS2 Jazzy.** `uv run python scripts/show_ros2_contract.py` prints the message-shaped
   contract without ROS2; the `rclpy` nodes and Nav2 acceptance paths are in the
   [robot runbooks](docs/ROBOT_RUNBOOKS.md).
-- **Isaac Sim** (optional, local RTX GPU): `uv sync --extra isaac` installs it, set
-  `OMNI_KIT_ACCEPT_EULA=YES` yourself, then add `--sim isaac` to `run_sim.py` or
-  `eval_policy.py` (observation-only policies, single-cube scene). With Isaac Sim installed,
-  `fetch_assets.py --robot <robot>` also imports the robot into USD (`assets/<robot>/usd/`); an Isaac Sim run reads
-  that USD and stops with the command to rerun if it is missing or was written by another Isaac Sim version
-  (`--force` rewrites it). Fetch again after installing or upgrading `isaacsim`. Constraints and results:
-  [decision D](docs/DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine) and the
-  study code (visual servo, ACT) in [`physai-study-01`](https://github.com/PhysAI-Robot/physai-study-01).
-  The Isaac Sim packages are large, and `uv` gives up on a download after 30 s by default
-  (`Failed to download ... network timeout`). Rerun with a longer limit: `$env:UV_HTTP_TIMEOUT=600`
-  in PowerShell, `export UV_HTTP_TIMEOUT=600` in bash. The packages already downloaded are cached,
-  and a failed sync left the environment as it was.
-- **Newton** (GPU): installed by `uv sync`. It is pinned to the Newton that Isaac Sim 6.2.0.0 pins (1.6.1, with MuJoCo
-  and mujoco-warp 3.12.0), so it shares one environment with Isaac Sim.
-  `--sim newton` steps the SO-101 and ViperX 300 S with
-  Newton's MuJoCo solver; `--render newton` draws any simulator's cameras with Newton, and
-  `--render isaac|mujoco` draws Newton's. For example
-  `uv run python scripts/run_sim.py --sim newton --render isaac --policy demo --video`. See
-  [decision I](docs/DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics).
-- **Genesis World** (optional, GPU): `uv sync --extra genesis` installs it. `--sim genesis` steps the SO-101
-  and ViperX 300 S with Genesis' rigid solver (single-cube scenes), and `--render genesis` draws any simulator's cameras with
-  Genesis' headless rasterizer. For example
-  `uv run python scripts/run_sim.py --sim genesis --render genesis --policy demo`. The first run compiles
-  kernels (a few minutes, cached after).
 - **Docker.** `python docker/container.py build --cpu` (or `--gpu`), then `start`, `shell`,
   `stop`. On a Linux host, `docker/setup_gpu.sh` installs the NVIDIA Container Toolkit so `--gpu` can see the GPU.
 
@@ -192,11 +212,21 @@ finally:
 - [Architecture](docs/ARCHITECTURE.md): module ownership, contracts, extension seams.
 - [Design decisions](docs/DECISIONS.md): why the frozen design is shaped this way.
 - Runbooks: [robots](docs/ROBOT_RUNBOOKS.md) and [web viewer](docs/WEB_VIEWER_RUNBOOK.md).
+- [Benchmark](docs/BENCHMARK.md): time per step and VRAM for each simulator with its own renderer.
 - [Study 1](https://github.com/PhysAI-Robot/physai-study-01): scripted experts, visual servo, ACT, Diffusion Policy and SmolVLA, the code
   behind the paper (checkpoints and per-seed results on [Hugging Face](https://huggingface.co/rizgiak/physai-study-01-checkpoints)).
   Paper: Aulia Khilmi Rizgi, "How Much of a Simulator Gap Is Visual? A Physics-by-Renderer Factorial for Learned Pick-and-Place Policies", engrXiv preprint, 2026. <https://doi.org/10.31224/8878>
 - [Contributing](CONTRIBUTING.md), [agent guide](AGENTS.md), [roadmap](ROADMAP.md) and
   [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Related work
+
+[RoboVerse](https://roboverse.wiki/) and its MetaSim layer (RSS 2025, [arXiv:2504.18904](https://arxiv.org/abs/2504.18904))
+put many simulators behind one interface (Isaac Sim, Isaac Gym, MuJoCo, Genesis, SAPIEN and PyBullet) to build
+datasets, benchmarks and learning pipelines at scale. PhysAI has a narrower aim: it runs the same manifest episode on
+MuJoCo, Isaac Sim, Newton and Genesis World, and on each camera renderer, with everything else held fixed, so that the
+differences between engines can be measured and compared. See
+[decision J](docs/DECISIONS.md#j-what-the-framework-guarantees-and-which-tasks-belong-in-it).
 
 ## Generated files and licenses
 
