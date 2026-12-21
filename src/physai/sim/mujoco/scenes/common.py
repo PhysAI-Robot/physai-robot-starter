@@ -22,6 +22,11 @@ from ...workspace import (
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
 
+# The physics timestep of every scene, the one number all four engines follow (Newton and Genesis take the
+# MuJoCo model's, Isaac's `physics_hz` is its inverse): 20 substeps per 30 Hz control step, so the control
+# period is exactly 1/30 s. A manifest's `scene.overrides.timestep` replaces it (docs/DECISIONS.md, D).
+DEFAULT_TIMESTEP = 1.0 / 600.0
+
 
 def add_studio_sky(spec: mujoco.MjSpec) -> None:
     """Make the spec's skybox match the web viewer's background color.
@@ -55,7 +60,7 @@ class WorldSceneConfig(WorkspaceConfig):
     """The workspace plus the MuJoCo-only settings of one scene."""
 
     robot_xml: Path | None = None
-    timestep: float = 0.002
+    timestep: float = DEFAULT_TIMESTEP
 
     def to_metadata(self) -> dict:
         """This config as JSON-safe data for dataset metadata.

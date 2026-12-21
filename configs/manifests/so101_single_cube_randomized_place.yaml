@@ -7,7 +7,6 @@ scene:
   name: single_cube_place
   overrides:
     robot_xml: assets/so101/so101_new_calib_camera.xml
-    timestep: 0.002
     table_pos: [0.30, 0.0, 0.01]
     table_size: [0.20, 0.25, 0.01]
     target_pos: [0.20, -0.10, 0.021]
