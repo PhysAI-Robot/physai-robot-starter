@@ -54,6 +54,11 @@ sim_overrides:
     # about 27 mm from where MuJoCo leaves it.
     box_box_detection: true
 
+# The pose the agreement report moves the joints around (rad, arm joints in order): HOME. Excursions
+# of 0.25 rad, of any joint alone or of all together, keep the arm at least 3 cm from the table, the
+# cube and the floor (its base stands on both by design).
+probe_pose: [0.0, -0.96, 1.16, 0.0, -0.3, 0.0]
+
 # Drive gains transcribed from the fetched MJCF's `vx300s` defaults at the pinned commit:
 # `stiffness` is the position actuator's `kp`, `damping` the joint's `damping` (the MJCF
 # actuators have no `kv`), `force_limit` the actuator `forcerange`. MuJoCo drives only

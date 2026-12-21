@@ -125,9 +125,10 @@ sim_overrides:
       # The pads render in the web viewer (a group-3 box drawn by its rgba)
       # so their fit can be checked by eye; MuJoCo camera renders skip
       # group 3, so dataset images are unaffected. Alpha 0 hides it without
-      # touching contact behavior. The solref time constant is already at
-      # the stability floor (2 x timestep): a stiffer direct solref throws
-      # the cube out of the grasp or blows up the arm at this timestep. The
+      # touching contact behavior. The solref time constant was at the
+      # stability floor (2 x timestep) at the old 2 ms step: a stiffer direct
+      # solref threw the cube out of the grasp or blew up the arm. At 1/600 s
+      # the floor is 3.33 ms and this value is kept (nothing was tuned). The
       # high impedance (solimp) is the safe remaining lever.
       rgba: [0.95, 0.6, 0.1, 0.6]
       condim: 4
@@ -152,6 +153,11 @@ sim_overrides:
     noslip_iterations: 5
     enable_torsional_friction: true
     enable_mujoco_compatibility: true
+
+# The pose the agreement report moves the joints around (rad, arm joints in order). It is the pose
+# whose excursions of 0.25 rad, of any joint alone or of all together, clear the table, the cube and
+# the floor by the most; at HOME, 2 mm above the table, they would touch.
+probe_pose: [0.0, -0.9, 0.7, -0.3, 0.0]
 
 # Reference values the contact-pad fit above was derived at (not consumed by
 # any scene builder): `pad_align_gripper_q` is the gripper joint angle at

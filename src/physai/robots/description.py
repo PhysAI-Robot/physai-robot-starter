@@ -109,6 +109,10 @@ class RobotDescription:
     # at — not consumed by any scene builder, kept so the derivation stays
     # reproducible and testable. See `robots/so101/description.yaml`.
     derivation: dict[str, Any] = field(default_factory=dict)
+    # An arm pose (radians, in the arm's joint order) around which the agreement report moves each joint
+    # alone and all together, at amplitudes up to 0.25 rad, without the arm touching the table, the cube
+    # or the floor. Empty for a robot the report does not cover.
+    probe_pose: tuple[float, ...] = ()
 
     def mujoco_overrides(self) -> dict[str, Any]:
         return self.sim_overrides.get("mujoco", {})
@@ -197,4 +201,5 @@ def load_robot_description(path: str | Path) -> RobotDescription:
         actuators=actuators,
         sim_overrides=data.get("sim_overrides", {}),
         derivation=data.get("derivation", {}),
+        probe_pose=tuple(float(v) for v in data.get("probe_pose", ())),
     )
