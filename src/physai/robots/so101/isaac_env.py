@@ -41,10 +41,13 @@ from ...contracts import (
 from ...sim.isaac.core import IsaacSimulationCore, ensure_simulation_app
 from ...sim.isaac.description import (
     apply_actuators,
+    apply_articulation_solver,
     apply_cameras,
     apply_contact_friction,
     apply_contact_pad_colliders,
     apply_frames,
+    apply_joint_model,
+    zero_initial_link_velocities,
 )
 from ...sim.isaac.description import import_robot as isaac_import_robot
 from ...sim.isaac.scene import (
@@ -54,6 +57,7 @@ from ...sim.isaac.scene import (
     checker_texture,
 )
 from ...sim.mujoco.scenes import ManipulationSceneConfig
+from ...sim.mujoco.scenes.common import DEFAULT_TIMESTEP
 from ...sim.workspace import FRONT_CAMERA_FOVY_DEG, VIDEO_CAMERA, CubeSpec
 from ..base import RobotSpec, RobotTrainingContract
 from ..description import RobotDescription, load_robot_description
@@ -64,7 +68,6 @@ from .contracts import (
     so101_training_contract,
 )
 from .kinematics import ArmKinematics
-from .scene import scene_defaults
 from .layout import (
     DEFAULT_CUBE_X_RANGE,
     DEFAULT_CUBE_Y_RANGE,
@@ -73,6 +76,7 @@ from .layout import (
     draw_cube_xy,
     draw_target_xy,
 )
+from .scene import scene_defaults
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 _DESCRIPTION_PATH = Path(__file__).resolve().parent / "description.yaml"
@@ -106,7 +110,18 @@ class IsaacEnvConfig:
     camera_resolution: str = DEFAULT_CAMERA_RESOLUTION
     physics_variant: str = "physx"
     control_hz: float = 30.0
-    physics_hz: float = 60.0
+    # None: the scene's MuJoCo timestep (1 / timestep, 600 Hz for 1/600 s, so 20 substeps per 30 Hz control
+    # step as on Newton and Genesis), so one `world.timestep` moves all four engines. A number overrides it.
+    physics_hz: float | None = None
+    # The MJCF's armature, joint friction and passive damping on the PhysX joints, which neither importer applies
+    # (`sim.isaac.description.apply_joint_model`). False is the engine default (all three 0), for a run beside it.
+    apply_mjcf_joint_model: bool = True
+    # The articulation's PhysX solver iteration counts (TGS). None leaves the PhysX default (32 position, 1 velocity).
+    # With a velocity iteration the drive sees a spurious velocity and a soft arm settles off its command by an
+    # offset that grows as 1/dt^2, and the SO-101 leaves its trajectory in fast all-joint motion at 1/1200 s
+    # (docs/DECISIONS.md, D).
+    articulation_position_iterations: int | None = 4
+    articulation_velocity_iterations: int | None = 0
     render: bool = True
     headless: bool = True
     cameras: tuple[str, ...] = ("wrist",)
@@ -154,6 +169,10 @@ class IsaacEnvConfig:
                     "SO101IsaacEnv supports single-cube scenes only; "
                     f"this scene has cubes {tuple(cube_names)}"
                 )
+        if self.physics_hz is None:
+            self.physics_hz = 1.0 / (
+                self.scene.timestep if self.scene is not None else DEFAULT_TIMESTEP
+            )
         if self.randomize_cube is None:
             self.randomize_cube = self.scene is not None
         self.cube_x_range = tuple(self.cube_x_range)
@@ -250,6 +269,13 @@ class SO101IsaacEnv:
             int(self.model.jnt_qposadr[cube_joint]) if cube_joint >= 0 else None
         )
 
+        apply_articulation_solver(
+            self.stage,
+            self.robot_prim_path,
+            position_iterations=self.cfg.articulation_position_iterations,
+            velocity_iterations=self.cfg.articulation_velocity_iterations,
+        )
+        zero_initial_link_velocities(self.stage, self.robot_prim_path)
         self.core = IsaacSimulationCore(
             control_hz=self.cfg.control_hz,
             physics_hz=self.cfg.physics_hz,
@@ -269,6 +295,7 @@ class SO101IsaacEnv:
         self.articulation = Articulation(self.robot_prim_path)
         apply_actuators(self.articulation, self.description)
         self.dof_names = list(self.articulation.dof_names)
+        self._apply_joint_model()
         self._arm_indices = [self.dof_names.index(name) for name in ARM_JOINT_NAMES]
         self._gripper_index = self.dof_names.index(GRIPPER_JOINT_NAME)
         lower, upper = self.articulation.get_dof_limits()
@@ -293,6 +320,30 @@ class SO101IsaacEnv:
         self._last_action = Action(joint_position=HOME_QPOS.copy())
         if self.core.render_enabled and self._camera_prims:
             self._require_rendered_robot()
+
+    def _apply_joint_model(self) -> None:
+        """The MJCF's armature, joint friction and velocity damping (the joint's `damping` plus its
+        position actuator's `kv`) on every dof, unless the config turns it off."""
+        if not self.cfg.apply_mjcf_joint_model:
+            return
+        model, terms = self.model, {}
+        for dof in self.dof_names:
+            joint = mujoco.mj_name2id(
+                model, mujoco.mjtObj.mjOBJ_JOINT, self._mujoco_joint_name(dof)
+            )
+            adr = int(model.jnt_dofadr[joint])
+            kv = sum(
+                -float(model.actuator_biasprm[a, 2])
+                for a in range(model.nu)
+                if model.actuator_trnid[a, 0] == joint
+                and model.actuator_biastype[a] == mujoco.mjtBias.mjBIAS_AFFINE
+            )
+            terms[dof] = (
+                float(model.dof_armature[adr]),
+                float(model.dof_frictionloss[adr]),
+                float(model.dof_damping[adr]) + kv,
+            )
+        apply_joint_model(self.articulation, terms)
 
     def _build_kinematics_oracle(self) -> ArmKinematics:
         """A MuJoCo model used purely as an FK/IK math tool, never simulated.
@@ -514,6 +565,7 @@ class SO101IsaacEnv:
     def reset(self, seed: int | None = None) -> Observation:
         if seed is not None:
             self.rng = np.random.default_rng(seed)
+        zero_initial_link_velocities(self.stage, self.robot_prim_path)
         self.core.reset_simulation()
         cube_xy = self._reset_cube()
         if self.cfg.randomize_target:
@@ -524,6 +576,9 @@ class SO101IsaacEnv:
         target[0, self._gripper_index] = self.gripper_to_joint(1.0)
         self.articulation.set_dof_position_targets(target)
         self.articulation.set_dof_positions(target)
+        # `initialize_physics` keeps the joint velocities of the last step (up to +-10 rad/s at the first
+        # reset, the previous episode's afterwards); with armature they carry the arm away from HOME.
+        self.articulation.set_dof_velocities(np.zeros_like(target))
         self._last_action = Action(
             joint_position=HOME_QPOS.copy(), gripper=GripperCommand(position=1.0)
         )

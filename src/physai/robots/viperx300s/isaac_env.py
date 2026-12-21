@@ -33,6 +33,7 @@ from ...contracts import (
 from ...sim.isaac.core import IsaacSimulationCore, ensure_simulation_app
 from ...sim.isaac.description import (
     apply_actuators,
+    apply_articulation_solver,
     apply_cameras,
     apply_contact_friction,
     apply_contact_pad_colliders,
@@ -41,6 +42,7 @@ from ...sim.isaac.description import (
     articulation_root_path,
     ensure_physics_scene,
     get_stage,
+    zero_initial_link_velocities,
 )
 from ...sim.isaac.description import import_robot as isaac_import_robot
 from ...sim.isaac.scene import (
@@ -86,6 +88,13 @@ class ViperX300SIsaacEnvConfig(IsaacEnvConfig):
     )
     cameras: tuple[str, ...] = ("front", "wrist")
     max_steps: int = 600
+    # Pinned to 60 Hz, not the scene's timestep, on purpose. At 600 Hz with PhysX's default articulation solver the
+    # waist settles off its command by 0.12 rad with nothing moving (0.0013 rad at 60 Hz), a contact-related effect
+    # that grows as 1/dt^2. With the solver settings below (4 position, 0 velocity iterations) it holds within 4 mrad,
+    # but test_held_cube[viperx300s-isaac] at 600 Hz still fails on seed 0, the first episode of a fresh process
+    # (the cube slides 42 mm; the same cell passes after a hold and two picks). The cause is not found
+    # (docs/DECISIONS.md, D).
+    physics_hz: float | None = 60.0
     # None keeps the MJCF's own +-35 N finger force limit (the SO-101's 0.3 is its units).
     gripper_force_limit: float | None = None
     cube_x_range: tuple[float, float] = DEFAULT_CUBE_X_RANGE
@@ -195,6 +204,13 @@ class ViperX300SIsaacEnv(SO101IsaacEnv):
             int(self.model.jnt_qposadr[cube_joint]) if cube_joint >= 0 else None
         )
 
+        apply_articulation_solver(
+            self.stage,
+            self.robot_prim_path,
+            position_iterations=self.cfg.articulation_position_iterations,
+            velocity_iterations=self.cfg.articulation_velocity_iterations,
+        )
+        zero_initial_link_velocities(self.stage, self.robot_prim_path)
         self.core = IsaacSimulationCore(
             control_hz=self.cfg.control_hz,
             physics_hz=self.cfg.physics_hz,
@@ -214,6 +230,7 @@ class ViperX300SIsaacEnv(SO101IsaacEnv):
         )
         apply_actuators(self.articulation, self.description)
         self.dof_names = list(self.articulation.dof_names)
+        self._apply_joint_model()
         self._arm_indices = [self.dof_names.index(name) for name in ARM_JOINT_NAMES]
         # `left_finger` is the robot's "gripper"; `right_finger` mirrors it.
         self._gripper_index = self.dof_names.index(_LEFT_FINGER)
@@ -310,6 +327,7 @@ class ViperX300SIsaacEnv(SO101IsaacEnv):
     def reset(self, seed: int | None = None) -> Observation:
         if seed is not None:
             self.rng = np.random.default_rng(seed)
+        zero_initial_link_velocities(self.stage, self.robot_prim_path)
         self.core.reset_simulation()
         cube_xy = self._reset_cube()
         if self.cfg.randomize_target:
@@ -320,6 +338,9 @@ class ViperX300SIsaacEnv(SO101IsaacEnv):
         self._set_gripper_target(target, self.gripper_to_joint(1.0))
         self.articulation.set_dof_position_targets(target)
         self.articulation.set_dof_positions(target)
+        self.articulation.set_dof_velocities(
+            np.zeros_like(target)
+        )  # see the SO-101 env
         self._last_action = Action(
             joint_position=HOME_QPOS.copy(), gripper=GripperCommand(position=1.0)
         )

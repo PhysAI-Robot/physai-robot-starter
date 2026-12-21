@@ -11,6 +11,7 @@ own.
 from pathlib import Path
 
 import pytest
+
 from tests.conftest import requires_assets
 
 _isaacsim = pytest.importorskip(
@@ -73,6 +74,18 @@ def test_all_actuated_joints_import_with_the_mujoco_side_joint_order(env):
     assert env.dof_names == list(ALL_JOINT_NAMES)
 
 
+def test_physx_runs_on_the_cpu(env):
+    """Read off the physics scene: `SimulationManager.get_device()` says cpu whenever
+    readback is not suppressed, also with GPU dynamics on."""
+    from pxr import UsdPhysics
+
+    scenes = [p for p in env.stage.Traverse() if p.IsA(UsdPhysics.Scene)]
+    assert scenes
+    for scene in scenes:
+        assert scene.GetAttribute("physxScene:enableGPUDynamics").Get() is False
+        assert scene.GetAttribute("physxScene:broadphaseType").Get() == "MBP"
+
+
 def test_actuator_gains_transfer_from_mujoco_with_no_unit_conversion(env):
     """Tier 2 (actuator step response): the SO-101 MJCF's sts3215 gains
     (stiffness=998.22, damping=2.731, force_limit=3.35 — see
@@ -116,3 +129,33 @@ def test_the_health_check_notices_a_robot_that_is_not_drawn(env):
     # The check restores the robot's visibility itself when it finishes.
     assert env.robot_is_rendered() is False
     assert env.robot_is_rendered() is True
+
+
+def test_the_mjcf_joint_model_is_applied_to_every_joint(env):
+    """Armature, joint friction and passive damping are 0 after either importer; the env sets them
+    from the MJCF (`apply_mjcf_joint_model`, on by default)."""
+    from tests.core.support.isaac_joint_model import assert_joint_model_matches_mjcf
+
+    assert_joint_model_matches_mjcf(env)
+
+
+def test_the_articulation_solver_settings_reach_physx(env):
+    """4 position and 0 velocity iterations (`IsaacEnvConfig`), read back from the running articulation."""
+    from tests.core.support.isaac_joint_model import (
+        assert_articulation_solver_matches_config,
+    )
+
+    assert_articulation_solver_matches_config(env)
+
+
+def test_the_first_observation_after_a_reset_is_at_home(env):
+    """Isaac Sim starts an episode from uninitialised link velocities unless reset() clears them; with the
+    joint model's armature they carried the arm 0.1-0.2 rad away from HOME in the first control step."""
+    import numpy as np
+
+    from physai.robots.so101.isaac_env import HOME_QPOS
+
+    for seed in (900, 901):
+        position = np.asarray(env.reset(seed=seed).joint_state.position)
+        assert np.abs(position[:5] - HOME_QPOS).max() < 1e-3
+        assert abs(position[5] - env.gripper_to_joint(1.0)) < 1e-3

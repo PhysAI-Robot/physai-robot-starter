@@ -29,10 +29,12 @@ most of this, so treat the version pin as load-bearing):
 - A robot with no URDF (`urdf: ""`) is imported from its MJCF with Isaac's own
   `isaacsim.asset.importer.mjcf` (verified on the ViperX 300 S ViperX 300 S). That
   importer names each link prim after its MJCF body (no "_link" suffix), leaves
-  the same unselected `Physics` variant set, applies the MJCF joint limits,
-  `maxForce` (from `forcerange`) and armature, but does not read the position
-  actuator's `kp` ("Gain and bias prm arrays are not in the expected format"), so
-  drive gains still come from `desc.actuators`. An MJCF `<equality joint>` becomes
+  the same unselected `Physics` variant set, applies the MJCF joint limits and
+  `maxForce` (from `forcerange`), but not the armature, the joint friction (`frictionloss`)
+  or the passive damping (read back 0 on this build, for the URDF import too), and does not
+  read the position actuator's `kp` ("Gain and bias prm arrays are not in the expected
+  format"), so drive gains come from `desc.actuators` and the joint model from
+  `apply_joint_model`. An MJCF `<equality joint>` becomes
   a Newton-only mimic API, so under PhysX a mimicked joint must be driven itself.
 """
 
@@ -259,6 +261,48 @@ def apply_actuators(articulation: Any, desc: RobotDescription) -> None:
     articulation.set_dof_limits(lower, upper)
 
 
+def apply_joint_model(
+    articulation: Any, terms: dict[str, tuple[float, float, float]]
+) -> None:
+    """Give each named joint of a built `Articulation` the MJCF's joint model, which neither
+    importer applies.
+
+    `terms` maps a dof name to `(armature, friction, velocity_damping)`, read from the MJCF by the
+    caller (this module never imports MuJoCo): `armature` in kg.m^2, `friction` in N.m (MuJoCo's
+    `frictionloss`, applied as PhysX's static and dynamic joint friction effort, both equal), and
+    `velocity_damping` the whole velocity-proportional torque MuJoCo applies, in N.m.s/rad (the
+    joint's `damping` plus the position actuator's `kv`). What the drive damping set by
+    `apply_actuators` already carries is not added a second time: the PhysX viscous coefficient is
+    `velocity_damping` minus the drive damping, never below 0. So the SO-101 (drive damping = the
+    actuator's `kv`, the passive 0.6 missing) gets the 0.6, and the ViperX 300 S (drive damping =
+    the joint's `damping` already, no `kv`) gets none.
+    """
+    import numpy as np
+
+    dof_names = list(articulation.dof_names)
+    missing = [name for name in terms if name not in dof_names]
+    if missing:
+        raise KeyError(
+            f"joint model names joints absent from the articulation: {missing}; "
+            f"available: {dof_names}"
+        )
+    armature = np.asarray(articulation.get_dof_armatures()).copy()
+    static, dynamic, viscous = (
+        np.asarray(x).copy() for x in articulation.get_dof_friction_properties()
+    )
+    drive_damping = np.asarray(articulation.get_dof_gains()[1])
+    for name, (arm, friction, velocity_damping) in terms.items():
+        index = dof_names.index(name)
+        armature[0, index] = arm
+        static[0, index] = dynamic[0, index] = friction
+        # The drive damping reads back in single precision; 6 decimals drop that noise (0.6000001 -> 0.6).
+        viscous[0, index] = round(
+            max(0.0, velocity_damping - float(drive_damping[0, index])), 6
+        )
+    articulation.set_dof_armatures(armature)
+    articulation.set_dof_friction_properties(static, dynamic, viscous)
+
+
 def apply_frames(stage: Any, desc: RobotDescription) -> None:
     """Add `desc.frames` as zero-extent Xforms under their URDF link prim
     (e.g. `wristframe`), the Isaac analogue of MuJoCo's added sites.
@@ -460,6 +504,62 @@ def articulation_root_path(stage: Any, robot_prim_path: str) -> str:
     return robot_prim_path
 
 
+def apply_articulation_solver(
+    stage: Any,
+    robot_prim_path: str,
+    *,
+    position_iterations: int | None,
+    velocity_iterations: int | None,
+) -> None:
+    """Author the articulation's solver iteration counts (`PhysxArticulationAPI` on its root).
+
+    Neither importer applies that API, so without this the counts are PhysX's schema defaults
+    (32 position, 1 velocity). Under TGS a velocity iteration of the articulation adds a spurious
+    velocity to the drive and the waist of a soft arm settles off its command by an offset that grows
+    as 1/dt^2 (docs/DECISIONS.md, D). `None` leaves a count unauthored (the PhysX default).
+    """
+    from pxr import PhysxSchema, Usd, UsdPhysics
+
+    root = next(
+        (
+            p
+            for p in Usd.PrimRange(stage.GetPrimAtPath(robot_prim_path))
+            if p.HasAPI(UsdPhysics.ArticulationRootAPI)
+        ),
+        None,
+    )
+    if root is None:
+        raise ValueError(f"no articulation root under {robot_prim_path}")
+    api = PhysxSchema.PhysxArticulationAPI.Apply(root)
+    if position_iterations is not None:
+        api.CreateSolverPositionIterationCountAttr().Set(int(position_iterations))
+    if velocity_iterations is not None:
+        api.CreateSolverVelocityIterationCountAttr().Set(int(velocity_iterations))
+
+
+def zero_initial_link_velocities(stage: Any, robot_prim_path: str) -> int:
+    """Zero the `physics:velocity` / `physics:angularVelocity` authored on every rigid body of the robot
+    and return how many were nonzero.
+
+    Isaac Sim writes the link velocities of its first physics initialisation back to the stage, and they
+    are uninitialised memory (up to hundreds of rad/s, different in every process); the next
+    `initialize_physics()` starts the arm from them. Call before `initialize_physics()`.
+    """
+    from pxr import Gf, Usd, UsdPhysics
+
+    count = 0
+    for prim in Usd.PrimRange(stage.GetPrimAtPath(robot_prim_path)):
+        if not prim.HasAPI(UsdPhysics.RigidBodyAPI):
+            continue
+        for name in ("physics:velocity", "physics:angularVelocity"):
+            attr = prim.GetAttribute(name)
+            if attr and attr.HasAuthoredValue():
+                if any(attr.Get()):
+                    count += 1
+                attr.Set(Gf.Vec3f(0, 0, 0))
+    return count
+
+
 def apply_gravity_compensation(stage: Any, robot_prim_path: str) -> int:
     """Switch gravity off on every rigid link under the robot and return how many.
 
@@ -503,3 +603,51 @@ def _geometry_subpath(stage: Any, mjcf_body_name: str) -> str | None:
             if path.startswith(geometry_root) and prim.GetName() == link_name:
                 return path[len(geometry_root) + 1 :]
     return None
+
+
+def physics_scene_settings(stage: Any) -> dict[str, Any]:
+    """What the stage's physics scene says (read-only): the step rate, solver type, GPU dynamics
+    and broadphase, and the step the simulation manager is stepping with. A value PhysX computes itself, not authored on the scene, reads as its sentinel."""
+    from isaacsim.core.simulation_manager import SimulationManager
+    from pxr import UsdPhysics
+
+    scene = next(p for p in stage.Traverse() if p.IsA(UsdPhysics.Scene))
+    names = ("timeStepsPerSecond", "solverType", "enableGPUDynamics", "broadphaseType")
+    settings = {name: scene.GetAttribute(f"physxScene:{name}").Get() for name in names}
+    settings["physicsDt"] = float(SimulationManager.get_physics_dt())
+    return settings
+
+
+def camera_local_poses(
+    stage: Any, camera_prims: dict[str, str]
+) -> dict[str, tuple[list[float], list[float]]]:
+    """Each camera prim's position and `wxyz` orientation relative to its parent prim (read-only).
+
+    A link-mounted camera is relative to its link and a world camera to the world, as MuJoCo's
+    `cam_pos` and `cam_quat` are; both cameras look along their own -z with +y up.
+    """
+    from pxr import UsdGeom
+
+    poses = {}
+    for name, path in camera_prims.items():
+        matrix = UsdGeom.Xformable(stage.GetPrimAtPath(path)).GetLocalTransformation()
+        rotation = matrix.ExtractRotationQuat()
+        poses[name] = (
+            [float(v) for v in matrix.ExtractTranslation()],
+            [float(rotation.GetReal()), *(float(v) for v in rotation.GetImaginary())],
+        )
+    return poses
+
+
+def link_world_poses(root_path: str) -> tuple[list[str], Any]:
+    """The articulation's link names and world poses (links x 7: position, then `xyzw`), read
+    through the physics tensor view after its kinematics are brought up to date, so a pose written with
+    `set_dof_positions` shows in them without a step."""
+    from isaacsim.core.simulation_manager import SimulationManager
+
+    view = SimulationManager.get_physics_sim_view()
+    articulation = view.create_articulation_view(root_path)
+    view.update_articulations_kinematic()
+    return list(
+        articulation.shared_metatype.link_names
+    ), articulation.get_link_transforms()[0]

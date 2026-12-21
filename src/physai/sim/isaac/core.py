@@ -81,7 +81,7 @@ class IsaacSimulationCore:
         self,
         *,
         control_hz: float,
-        physics_hz: float = 60.0,
+        physics_hz: float = 600.0,
         render: bool = False,
         camera_width: int = CAMERA_WIDTH,
         camera_height: int = CAMERA_HEIGHT,
@@ -92,6 +92,10 @@ class IsaacSimulationCore:
 
         self._sim = SimulationManager
         self._sim.set_physics_dt(1.0 / physics_hz)
+        # PhysX on the CPU (RTX still renders on the GPU). Isaac Sim 6.2's scene
+        # defaults are GPU dynamics and a GPU broadphase, so this has to be said,
+        # once the physics scene exists and before `initialize_physics`.
+        self._sim.set_device("cpu")
         self.n_substeps = max(1, round(physics_hz / control_hz))
         self.control_dt = self.n_substeps / physics_hz
         self.step_count = 0
