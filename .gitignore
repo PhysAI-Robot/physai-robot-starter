@@ -48,3 +48,6 @@ docker/.mode
 
 # plugin checkout (any repo cloned here: physai-study-01 or your own)
 research/
+
+# agent check results and other text notes (MUJOCO_LOG.TXT is ignored above too)
+*.txt
