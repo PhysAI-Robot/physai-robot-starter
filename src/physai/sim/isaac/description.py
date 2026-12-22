@@ -28,12 +28,11 @@ the version pin in pyproject.toml as load-bearing; a note names the release it w
 - A robot with no URDF (`urdf: ""`) is imported from its MJCF with Isaac's own
   `isaacsim.asset.importer.mjcf` (used for the ViperX 300 S). That
   importer names each link prim after its MJCF body (no "_link" suffix), leaves
-  the same unselected `Physics` variant set, applies the MJCF joint limits and
-  `maxForce` (from `forcerange`), but not the armature, the joint friction (`frictionloss`)
-  or the passive damping (read back 0 on this build, for the URDF import too), and does not
-  read the position actuator's `kp` ("Gain and bias prm arrays are not in the expected
-  format"), so drive gains come from `desc.actuators` and the joint model from
-  `apply_joint_model`. An MJCF `<equality joint>` becomes
+  the same unselected `Physics` variant set and applies the MJCF joint limits, but not the armature, the
+  joint friction (`frictionloss`) or the passive damping (read back 0 on 6.3.0.0, for the URDF import too),
+  not the force limits (6.3.0.0 prints "Cannot convert MJCF actuator ... into a USD drive"; 6.2.0.0 wrote
+  `maxForce`), and not the position actuator's `kp`, so drive gains and effort limits come from
+  `desc.actuators` and the joint model from `apply_joint_model`. An MJCF `<equality joint>` becomes
   a Newton-only mimic API, so under PhysX a mimicked joint must be driven itself.
 """
 
@@ -519,8 +518,9 @@ def apply_mjcf_collision(stage: Any, model: Any) -> list[str]:
     """Switch off the USD collision meshes the MJCF does not collide, and return their prim paths.
 
     The URDF importer gives every link a collision mesh, where the MJCF makes some geoms visual only
-    (`noncolliding_meshes`). The SO-101's base then pressed 2.5 mm into the floor under a root joint that
-    holds it softly, and the contact pushed the base up by that much and tilted it. The collision wrapper
+    (`noncolliding_meshes`). On Isaac Sim 6.2.0.0, where the articulation was not fixed-base, the SO-101's
+    base pressed 2.5 mm into the floor and the contact pushed it up by that much and tilted it; on 6.3.0.0
+    the base does not move, and this keeps the set of colliders MuJoCo's. The collision wrapper
     is deactivated as `apply_contact_pad_colliders` does, so the visual mesh and the mass the stage
     authors stay. `model` is the MJCF model MuJoCo simulates; call before physics initialises.
     """
@@ -596,10 +596,10 @@ def filter_world_welded_contacts(
     """Filter the contacts between the robot's world-welded bodies and the scene's static colliders.
 
     In the MJCF the base of an arm and the table or floor it stands on are all welded to the world, and
-    MuJoCo forms no contact between them. In Isaac Sim the base is a link of an articulation that is not
-    fixed-base, so a base mesh that overlaps the table (the ViperX 300 S's does by 2 mm) or touches the floor
-    is in contact, and the root joint, which holds it softly, answers with a force that grows as 1/dt^2.
-    `FilteredPairsAPI` on each such link switches that contact off, the way MuJoCo's weld rule does.
+    MuJoCo forms no contact between them. `FilteredPairsAPI` on each such link switches that contact off,
+    the way MuJoCo's weld rule does. On Isaac Sim 6.2.0.0, where the articulation was not fixed-base, the
+    contact of the ViperX 300 S's base (2 mm into the table) pushed the base back; on 6.3.0.0 the base does
+    not move, and this keeps the set of contacts MuJoCo's.
     Bodies that move (fingers, cubes) are left alone. Returns the (link, collider) prim paths filtered.
     `model` is the MJCF model MuJoCo simulates; call before physics initialises.
     """

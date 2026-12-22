@@ -80,10 +80,10 @@ NOT_REPRODUCIBLE = (
         "place of the box pads. The framework applies its own and has no switch for them."
     ),
     (
-        "MuJoCo, Newton and Genesis: pad friction and pad contact softness at the engine's value, "
-        "Newton's contact-parameter workaround and Genesis' own solver options (integrator, iterations, "
+        "MuJoCo, Newton and Genesis: pad friction and pad contact softness at the engine's value, the "
+        "no-slip pass of MuJoCo and Newton, and Genesis' own solver options (integrator, iterations, "
         "no-slip pass, torsional friction, MuJoCo compatibility). They come from the robot's description and "
-        "the manifest cannot change them."
+        "scene, and the manifest cannot change them."
     ),
     (
         "Genesis: its own 10 ms step. Genesis follows the MuJoCo model's timestep here, so it runs at "

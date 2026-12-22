@@ -74,10 +74,7 @@ class NewtonPhysics:
                 "Newton physics does not support domain_randomization; "
                 "use --sim mujoco for randomized physics"
             )
-        description = self.cfg.scene.description
-        overrides = description.newton_overrides()
-        pads = {pad.name: overrides.get("pad", {}) for pad in description.contact_pads}
-        with scene_mjcf(self.spec, self.model, robot_dir, pads) as path:
+        with scene_mjcf(self.spec, self.model, robot_dir) as path:
             builder = newton.ModelBuilder()
             newton.solvers.SolverMuJoCo.register_custom_attributes(builder)
             builder.add_mjcf(path, verbose=False, ctrl_direct=True)
@@ -85,12 +82,11 @@ class NewtonPhysics:
         self._newton_solver = newton.solvers.SolverMuJoCo(
             self._newton_model,
             use_mujoco_contacts=True,
-            # mujoco-warp has no no-slip solver, which is what stops a held object creeping in
-            # MuJoCo. An elliptic cone with a higher friction impedance ratio is the
-            # substitute (without it a held SO-101 cube creeps 15 mm in 12 s); past about 30
-            # the scripted pick starts to fail. A robot's description may raise it.
-            cone="elliptic",
-            impratio=overrides.get("impratio", 20),
+            # The friction options of the env's own MuJoCo model, so Newton's solver runs
+            # what the robot runs in MuJoCo (the no-slip pass is what keeps a held cube still).
+            cone=int(self.model.opt.cone),
+            impratio=float(self.model.opt.impratio),
+            noslip_iterations=int(self.model.opt.noslip_iterations),
             nconmax=2048,
             njmax=4096,
         )

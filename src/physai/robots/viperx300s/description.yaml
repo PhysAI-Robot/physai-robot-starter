@@ -11,9 +11,10 @@
 # follower; the fingers do not.
 #
 # There is no URDF. The Isaac backend imports the MJCF directly with Isaac's own
-# MJCF importer (`sim.isaac.description.import_robot`); the importer reads joint
-# limits, force limits and armature from the MJCF but not the position actuators'
-# `kp`, so the drive gains below are transcribed from the MJCF defaults.
+# MJCF importer (`sim.isaac.description.import_robot`); the importer reads the joint
+# limits from the MJCF, but neither the armature, the force limits (6.3.0.0) nor the
+# position actuators' `kp`, so the drive gains and force limits below are transcribed
+# from the MJCF defaults.
 urdf: ""
 mjcf: vx300s.xml
 ee_site: pinch

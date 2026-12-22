@@ -1,8 +1,8 @@
 """The SO-101's base on Isaac Sim holds still on the floor: it has no collider, as in the MJCF.
 
-The importer gives the base four colliders where the MJCF's base geoms are visual only. They pressed 2.5 mm into
-the floor under a root joint that holds the base softly, and the contact pushed the base up that far and tilted it
-by 2 mrad. Skipped wherever `isaacsim` is not installed or `OMNI_KIT_ACCEPT_EULA=YES` is not set. The scene env of a
+The importer gives the base four colliders where the MJCF's base geoms are visual only. On Isaac Sim 6.2.0.0 they
+pressed 2.5 mm into the floor, and the contact pushed the base up that far and tilted it by 2 mrad; on 6.3.0.0 the
+articulation is fixed-base and the base holds either way. Skipped wherever `isaacsim` is not installed or `OMNI_KIT_ACCEPT_EULA=YES` is not set. The scene env of a
 session is used, as every probe of the agreement report does; it runs in a process of its own (one `SimulationApp` per process).
 """
 

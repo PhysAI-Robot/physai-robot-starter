@@ -117,9 +117,6 @@ class RobotDescription:
     def mujoco_overrides(self) -> dict[str, Any]:
         return self.sim_overrides.get("mujoco", {})
 
-    def newton_overrides(self) -> dict[str, Any]:
-        return self.sim_overrides.get("newton", {})
-
     def genesis_overrides(self) -> dict[str, Any]:
         return self.sim_overrides.get("genesis", {})
 

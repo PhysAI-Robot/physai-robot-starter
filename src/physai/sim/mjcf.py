@@ -42,27 +42,11 @@ def _full_contact_params(xml: str) -> str:
     return re.sub(r'(solimp)="([^"]*)"', fill(_SOLIMP), xml)
 
 
-def _style_geoms(xml: str, styles: dict[str, dict]) -> str:
-    """The MJCF with the attributes in `styles[name]` set on the geom of that name."""
-    lines = []
-    for line in xml.splitlines():
-        match = re.search(r'<geom name="([^"]*)"', line)
-        for key, value in styles.get(match.group(1) if match else "", {}).items():
-            text = (
-                " ".join(f"{v:g}" for v in value) if isinstance(value, list) else value
-            )
-            line = re.sub(rf' {key}="[^"]*"', "", line)
-            line = line.replace("<geom ", f'<geom {key}="{text}" ', 1)
-        lines.append(line)
-    return chr(10).join(lines)
-
-
 @contextmanager
 def scene_mjcf(
     spec: mujoco.MjSpec,
     model: mujoco.MjModel,
     robot_dir: Path,
-    geom_styles: dict[str, dict] | None = None,
 ) -> Iterator[str]:
     """The scene as an MJCF file beside the robot's meshes, for another engine's MJCF parser.
 
@@ -77,8 +61,7 @@ def scene_mjcf(
         actuator.forcerange = model.actuator_forcerange[index]
         actuator.forcelimited = int(model.actuator_forcelimited[index])
     path = Path(robot_dir) / f"_scene_{os.getpid()}.xml"
-    xml = _style_geoms(_full_contact_params(spec.to_xml()), geom_styles or {})
-    path.write_text(xml, encoding="utf-8")
+    path.write_text(_full_contact_params(spec.to_xml()), encoding="utf-8")
     try:
         yield str(path)
     finally:

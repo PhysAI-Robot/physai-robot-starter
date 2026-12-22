@@ -475,6 +475,7 @@ def engine_settings(env: Any, engine: str) -> dict:
                 "impratio": float(
                     f"{1.0 / np.asarray(opt.impratio_invsqrt.numpy()).reshape(-1)[0] ** 2:.6g}"
                 ),
+                "noslip_iterations": int(opt.noslip_iterations),
             },
         )
     elif engine == "genesis":

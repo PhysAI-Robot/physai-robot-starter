@@ -93,8 +93,8 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   ([I](#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics), "One environment") and the resolver takes the rest from
   `isaacsim-kernel`, so adding the extra moves no version. Isaac Sim needs the NVIDIA index and
   `index-strategy = "unsafe-best-match"`, which `pyproject.toml` documents. `lerobot` wants `numpy<2.3` and Isaac pins
-  `numpy==2.3.1`, so a `[tool.uv] override-dependencies` entry forces `numpy>=2.0,<2.3` (Isaac runs on 2.2.x; `uv pip check`
-  lists the broken pin); when a release needs `numpy` 2.3 it goes. **`isaacsim` is held at one version on purpose**: every
+  `numpy==2.4.6`, so a `[tool.uv] override-dependencies` entry forces `numpy>=2.0,<2.3` (Isaac runs on 2.2.x; `uv pip check`
+  lists the broken pin); when `lerobot` allows Isaac's `numpy` it goes. **`isaacsim` is held at one version on purpose**: every
   Isaac Sim number is measured on it, and a bump means re-measuring the rows that use it. `.github/dependabot.yml` allows
   only `isaacsim` and the few packages Isaac does not pin; a Dependabot bump of `isaacsim` cannot resolve alone (`newton` is
   pinned beside it), so it is a notice: raise both by hand. On Windows `torch` comes from the `cu128` index.
@@ -108,45 +108,35 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   one number still moves all of them. Why 1/600: 20 substeps make a 30 Hz control step exactly 1/30 s (a 2 ms step gives 17
   substeps and 34 ms); the contact time constants (pads 4 ms, cube and table 10 to 20 ms) stay above the stability floor of
   2 x dt (3.3 ms) of MuJoCo, mujoco-warp and Genesis, so no engine clamps them silently; and the price on Isaac Sim is time,
-  which grows linearly with the substeps because PhysX on the CPU costs a roughly fixed few milliseconds per
-  `SimulationManager.step()` call (about 116 ms per control step with two cameras against about 13 ms at 60 Hz,
-  [BENCHMARK.md](BENCHMARK.md)). It is not the value at which the engines agree best: for the SO-101 on Isaac Sim the free-motion
-  gap against MuJoCo keeps falling with the timestep (0.64, 0.49 and 0.35 mrad at 1/300, 1/600 and 1/1200 s with 4 and 0 solver
-  iterations; 0.48, 0.36 and 0.34 with PhysX's defaults), and the gap per level at 1/600 s is in
+  which grows with the substeps (about 45 ms of physics per control step at 20 substeps with two cameras on Isaac Sim 6.3.0.0,
+  [BENCHMARK.md](BENCHMARK.md); on 6.2.0.0 the cost was a roughly fixed few milliseconds per `SimulationManager.step()` call).
+  It is not the value at which the engines agree best: for the SO-101 on Isaac Sim 6.2.0.0 the free-motion gap against MuJoCo
+  kept falling with the timestep (0.64, 0.49 and 0.35 mrad at 1/300, 1/600 and 1/1200 s with 4 and 0 solver iterations; 0.48,
+  0.36 and 0.34 with PhysX's defaults). The gap per level at 1/600 s on the current versions is in
   [BENCHMARK.md](BENCHMARK.md#agreement-between-the-engines).
 - **Isaac Sim forms no contact between a body welded to the world and the scene's static colliders, as MuJoCo forms none, and a
   switch turns it off.** In the MJCF the arm's base, the table and the floor are all welded to the world (`body_weldid` 0) and
-  MuJoCo checks no contact between geoms of one weld group. In Isaac Sim the base is a link of an articulation that is not
-  fixed-base (its `ArticulationRootAPI` is on the base link and a fixed joint to the world holds it softly), so its contacts are
-  live. The ViperX 300 S's base mesh overlaps the table by 2.000 mm in x (four vertices, z 0 to 9 mm; MuJoCo's own geom distance
-  is -2.000 mm) and touches the floor flat. The contact pushed the base back 2.0 mm along x at 60, 300 and 600 Hz, against the root
-  joint, with a force on the table of 482, 10 941 and 52 725 N (13, 298 and 1436 times the robot's 36.7 N weight; the ratios 22.7
-  and 109 follow 1/dt^2, 25 and 100). At 600 Hz it left the waist 3.9 mrad off HOME with the 4 and 0 solver counts and 0.12 rad
-  off with PhysX's defaults, and it made `test_held_cube[viperx300s-isaac]` fail on seed 0, the first episode of a fresh process
-  (the cube slid out of the fingers; deterministic to 15 digits). `sim.isaac.description.filter_world_welded_contacts` reads from the
-  MJCF the bodies welded to the world that have a colliding geom, and from the stage the colliders that belong to no rigid body (the
-  floor and the table), and filters each pair with `FilteredPairsAPI`; bodies that move (the fingers, the cube) are left alone.
-  `IsaacEnvConfig.filter_world_welded_contacts` (default `True`, both arms) turns it off, which is the engine default. With it the
-  ViperX 300 S's base stays on its authored pose (0.00001 mm, 0.00006 mrad) with no contact point with the table or the floor, and
-  with PhysX's default solver the waist holds HOME within 0.000002 mrad and the first observation is within 0.0001 mrad at 60, 600
-  and 1200 Hz; seeds 0 to 3 hold in one process with seed 0 first (creep at most 0.05 mm) and the pick lifts at step 89 to 92 at all
-  three rates. The SO-101 has no welded body with a colliding geom (its base geoms are visual only), so the switch changes nothing
-  for it. **Which part is needed:** filtering only the base-table contact removes the offset and the failure under both solver
-  counts, filtering only the base-floor contact does not (PhysX defaults: waist 19 mrad and elbow 20 mrad off, lift at step 95 to
-  98; 4 and 0: elbow 17 mrad off), and moving `ArticulationRootAPI` to the root joint, which makes the articulation fixed-base,
-  removes it without filtering anything. **Not known:** why that force pushes the waist and no other joint; why, with only the
-  base-table contact filtered, seed 0 in the second episode of a process ends with the cube back on the table at 60 and 300 Hz;
-  how the contact behaves with no overlap (the overlap was not changed); and whether the weld rule is the whole difference for a
-  welded body that is not an arm's base (not measured). Neither a fixed joint's stiffness nor any other softness of the root joint
-  is a parameter in the stage, so it was not varied.
+  MuJoCo checks no contact between geoms of one weld group. `sim.isaac.description.filter_world_welded_contacts` reads from
+  the MJCF the bodies welded to the world that have a colliding geom, and from the stage the colliders that belong to no rigid
+  body (the floor and the table), and filters each pair with `FilteredPairsAPI`; bodies that move (the fingers, the cube) are
+  left alone. `IsaacEnvConfig.filter_world_welded_contacts` (default `True`, both arms) turns it off, which is the engine
+  default. The SO-101 has no welded body with a colliding geom (its base geoms are visual only), so the switch changes nothing
+  for it. **On Isaac Sim 6.3.0.0 both arms' articulations are fixed-base, and these contacts no longer move a base:** with
+  this switch and the collider switch below both off, each base stays within 3.7e-6 mm of its pose with no rotation, and the
+  first observation and the first 40 steps are identical to those with them on (a held cube with the switches off was not
+  measured). On 6.2.0.0 the articulation was not fixed-base (a fixed joint held the base softly), and the ViperX 300 S, whose
+  base mesh overlaps the table by 2.0 mm, was pushed back by that much, which left its waist off HOME (3.9 mrad to 0.12 rad at
+  600 Hz, by solver counts) and let the cube slip out on the first pick of a process. The switch stays: it keeps the set of
+  contacts MuJoCo's.
 - **PhysX runs on the CPU; the GPU is for rendering.** `IsaacSimulationCore` calls `SimulationManager.set_device("cpu")` before
   physics is initialized, which authors `enableGPUDynamics` false and the `MBP` broadphase on the physics scene. Without it
-  Isaac Sim's scene defaults are GPU dynamics and a GPU broadphase, while `SimulationManager.get_device()` still says `cpu`
-  (with readback on it does not look at the scene), so check the device on the scene. The device changes results: at 500 Hz the
+  Isaac Sim's scene defaults (seen on 6.2.0.0) are GPU dynamics and a GPU broadphase, while `SimulationManager.get_device()` still says `cpu`
+  (with readback on it does not look at the scene), so check the device on the scene. The device changes results: at 500 Hz on 6.2.0.0 the
   SO-101's joint trajectory differed by 1 mrad RMS (up to 0.04 rad in 0.3 rad steps) between GPU and CPU dynamics, and a
   resting cube ended at the same place. GPU dynamics is not a setting.
 - **Isaac Sim's joints carry the MJCF's joint model, and a switch turns it off.** Neither importer applies the armature, the
-  joint friction (`frictionloss`) or the passive damping of the MJCF (all read back 0 on this build).
+  joint friction (`frictionloss`) or the passive damping of the MJCF (all read back 0 on 6.3.0.0), and since 6.3.0.0 the
+  MJCF importer no longer writes the actuators' force limits either, which the env sets from the description.
   `sim.isaac.description.apply_joint_model` sets them on every dof from values the env reads from the MJCF at runtime, none
   typed in: armature as PhysX's joint armature, `frictionloss` as its static and dynamic joint friction effort (equal), and the
   velocity damping MuJoCo applies (the joint's `damping` plus the position actuator's `kv`) as PhysX's viscous coefficient minus
@@ -155,7 +145,7 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   to 330 mrad against MuJoCo's 57 to 83). The mapping is an approximation (PhysX's static/dynamic friction pair is not MuJoCo's
   smoothed dry friction) and sensitive (a viscous coefficient off by 1e-7 changed one trajectory by up to 3 mrad, which is why
   it is rounded to 6 decimals). `IsaacEnvConfig.apply_mjcf_joint_model` (default `True`) switches it off, which is the engine
-  default ([J](#j-what-the-framework-guarantees-and-which-tasks-belong-in-it)). On the SO-101 it takes the Isaac-minus-MuJoCo joint
+  default ([J](#j-what-the-framework-guarantees-and-which-tasks-belong-in-it)). On the SO-101 (measured on 6.2.0.0, as are the other numbers of this bullet) it takes the Isaac-minus-MuJoCo joint
   RMS over the trajectory from 3.3-15 mrad (per joint) to 0.2-1.0 mrad, and the arm holds at 1200 and 1500 Hz, where it collapses
   without it. `reset()` zeroes the joint velocities, because `initialize_physics` keeps the last ones (up to ±10 rad/s at the
   first reset of a process) and with armature they carried the arm 0.16 rad away from HOME in the first control step.
@@ -163,44 +153,31 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   velocities.** Neither importer applies `PhysxArticulationAPI`, so the counts are PhysX's schema defaults unless authored:
   `IsaacEnvConfig.articulation_position_iterations` and `articulation_velocity_iterations` author them (`None` leaves PhysX's
   default), and `reset()` zeroes the link velocities that Isaac Sim writes back to the stage from uninitialised memory (hundreds of
-  rad/s, different in every process) before the next initialisation. With the welded contacts filtered (the bullet above) the counts
-  make no difference on the probes measured: the ViperX 300 S holds HOME and lifts at step 88 to 89 under 32 and 1 and under 4 and 0 at
-  600 Hz. With the switch off the counts decide how large the offset is: the ViperX 300 S's waist settles off its command, with
-  nothing moving, by 0.0013 rad at 60 Hz, 0.023 at 250, 0.088 at 500 and 0.12 at 600 Hz under the defaults (about 1/dt^2) and by
-  3.9 mrad at 600 Hz under 4 and 0. Of 0, 1 and 4 velocity iterations only 0 removes that offset (0.00, 0.12 and 0.28 rad at 32
-  position iterations), PGS removes it too, and a ViperX without a table, a clean six-joint chain of the same gains in an empty
-  PhysX scene, and switching off the table's collider show none; it is not the drive law, the armature, gravity, the articulation's
-  self-collision flag or the garbage velocities. **The SO-101**: with its base collider off (below) the first observation is within
-  0.54 mrad of HOME at every timestep under both settings, the resting cube and the held cube (creep at most 0.0002 mm) agree
-  between them, and the free-motion gap against MuJoCo's 1/600 s run is smaller with the defaults (0.48 against 0.64 mrad at 1/300 s,
-  0.36 against 0.49 at 1/600 s, 0.34 against 0.35 at 1/1200 s); it does not scale as 1/dt^2 (a factor of 1.3 and 1.4 per halving of
-  the timestep with 4 and 0). The effect of the settings on a robot that touches more than its base is not measured.
+  rad/s, different in every process) before the next initialisation. On Isaac Sim 6.2.0.0, with the welded contacts filtered
+  (the bullet above) the counts made no difference on the probes measured (the ViperX 300 S held HOME and lifted at step 88 to
+  89 under 32 and 1 and under 4 and 0 at 600 Hz), and with the filter off they decided how large the base-contact offset was.
+  For the SO-101 with its base collider off (below) the free-motion gap against MuJoCo was smaller with the defaults (the
+  shared-timestep bullet above). The effect of the settings on a robot that touches more than its base is not measured.
 - **Isaac Sim's SO-101 has no collider where the MJCF has none, and a switch turns it off.** The URDF importer gives every link a
   collision mesh. The SO-101's MJCF makes the four meshes of its base visual only (`contype` and `conaffinity` 0), so in MuJoCo
-  the base touches nothing; in Isaac Sim they pressed into the floor (the base mesh reaches 2.498 mm below it at the pose the
-  robot is authored in) and the articulation is not fixed-base (its `ArticulationRootAPI` is on the base link, and the
-  `root_joint` to the world is an ordinary fixed joint, a constraint that holds it softly). The contact lifted the base by that
-  depth, 2.50 mm, and tilted it by 2.1 mrad. The base against the floor was the only active contact pair (the table and the cube
-  had none), pushing with 21 kN at 1/600 s (the robot weighs 6.5 N), and the arm left HOME by up to 16 mrad in the first 10
-  substeps. The offset is the depth of the mesh, 2.50 mm at 1/300, 1/600 and 1/1200 s, not a transient that grows with 1/dt^2.
-  `sim.isaac.description.apply_mjcf_collision` switches off the collision mesh of every mesh none of whose geoms on its body
-  collide in the MJCF the env simulates (read at runtime, no list typed in; the visual mesh, masses, inertias and centres of mass
-  are untouched), and `IsaacEnvConfig.apply_mjcf_collision` (default `True`, SO-101 only) turns it off, which is the engine
-  default. The ViperX 300 S has no such switch because its MJCF has a colliding base geom (`contype` and `conaffinity` 1): the one
-  collider Isaac Sim gives its base is the MJCF's, and the contacts of that base are the welded contacts of the bullet above. Effect on the SO-101 at 1/600 s, collider off against on: the base stays within
-  0.0001 mm of its pose (the model probe's base position difference goes from 2.50 to 0.00015 mm); the arm's distance from HOME
-  10 substeps after the start falls from 16.3 to 0.56 mrad and the first observation after a reset from 0.857 to 0.533 mrad; the
-  pooled free-motion RMS against MuJoCo goes from 0.468 to 0.491 mrad, which is not better; the resting cube stays 0.1256 mm
-  above MuJoCo's; the held cube creeps at most 0.0002 mm. **Not known:** why free motion does not come closer with the base
-  clean, and the 0.52 mrad that the elbow keeps off HOME (it is the same with the floor's collider switched off, so it does not
-  come from the base contact; a sag of the drive under gravity is the candidate, not tested).
+  the base touches nothing. `sim.isaac.description.apply_mjcf_collision` switches off the collision mesh of every mesh none of
+  whose geoms on its body collide in the MJCF the env simulates (read at runtime, no list typed in; the visual mesh, masses,
+  inertias and centres of mass are untouched), and `IsaacEnvConfig.apply_mjcf_collision` (default `True`, SO-101 only) turns it
+  off, which is the engine default. The ViperX 300 S has no such switch because its MJCF has a colliding base geom (`contype`
+  and `conaffinity` 1): the one collider Isaac Sim gives its base is the MJCF's, and the contacts of that base are the welded
+  contacts of the bullet above. With the fixed-base articulation of 6.3.0.0 the extra collider no longer moves the base (above).
+  On 6.2.0.0 it lifted the base by the 2.50 mm the mesh reaches below the floor and tilted it by 2.1 mrad; switching it off put
+  the base on its pose and lowered the first observation after a reset from 0.857 to 0.533 mrad, and did not bring free motion
+  closer to MuJoCo (0.468 to 0.491 mrad). **Not known:** why free motion does not come closer with the base clean, and why the
+  arm keeps about 0.53 mrad off HOME after a reset (a sag of the drive under gravity is the candidate, not tested).
 - **Known gap: Isaac Sim's observations carry no `ee_pose`.** Neither the SO-101's nor the ViperX 300 S's Isaac Sim observation
   fills `ee_pose`, so `ScriptedPlanner` drops its "rise" sub-goal there, and a lift on Isaac Sim starts earlier than on the other
-  engines (46 to 55 of the 51 to 61 steps by which it lifts early on seeds 0-2; the rest comes from the pads' harder contact).
+  engines (50 to 61 steps early on seeds 0-2; on 6.2.0.0, 46 to 55 of those steps came from this and the rest from the pads'
+  harder contact).
   `lifted_at` on Isaac Sim is therefore not comparable with the other engines' until `ee_pose` is filled. The ViperX 300 S's
-  `RobotSpec` on Isaac Sim declares the `ee_pose` modality without filling it. **Not known:** why the SO-101's seed 1 does not
-  hold the cube when the "rise" is added in a diagnostic run.
-- **Reproducing Study 01 on Isaac Sim.** Study 01's Isaac Sim numbers were taken with the other engines at a 2 ms timestep (the
+  `RobotSpec` on Isaac Sim declares the `ee_pose` modality without filling it. **Not known:** why the SO-101's seed 1 did not
+  hold the cube when the "rise" was added in a diagnostic run on 6.2.0.0.
+- **Reproducing Study 01 on Isaac Sim.** Study 01's Isaac Sim numbers were taken on Isaac Sim 6.2.0.0, with the other engines at a 2 ms timestep (the
   research manifests still set `timestep: 0.002`), Isaac Sim at 60 Hz, GPU dynamics, no joint model, the importer's colliders
   and PhysX's default solver, so the defaults above do not reproduce them. At the `study-01` tag of this repository the SO-101
   and the ViperX 300 S ran 60 Hz (`IsaacEnvConfig.physics_hz`), authored no solver counts, applied no joint model and kept the
@@ -208,6 +185,8 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   (its solver is already PhysX's default, and `filter_world_welded_contacts` changes nothing for it). ViperX 300 S: `physics_hz` 60,
   `apply_mjcf_joint_model` false and `filter_world_welded_contacts` false (its solver is already PhysX's default). Not
   reproducible: GPU dynamics (not a setting) and the uninitialised start velocities (their zeroing at reset has no switch).
+  On 6.3.0.0 the articulation is fixed-base, so the two contact switches no longer give the base pose of those runs; the
+  engine itself is reproduced by the `study-01` tag's lock, which pins 6.2.0.0.
 
 ## E. One `Host`, the web viewer is the only viewer, record and replay through the data path
 
@@ -305,7 +284,8 @@ policy can be measured against a change of physics, of renderer, or both (`--sim
   scene in a MuJoCo `model`/`data`: the simulation itself on MuJoCo, Newton and Genesis, the display
   mirror (`_sync_mirror`) on Isaac. A renderer is any object with `render(camera) -> HxWx3 uint8`
   and `close()` that draws from that pair (`MuJoCoRenderer`, `NewtonRenderer`, `GenesisRenderer`,
-  `IsaacRenderer`); `robots/rendering.py:attach_renderer` swaps it onto `env.renderer`, and the
+  `IsaacRenderer`; `NewtonRenderer` is Newton's camera sensor, `SensorCamera`, ray traced on CUDA, whose images match
+  those of the tiled camera sensor newton 1.9.0 removed to within 1/255); `robots/rendering.py:attach_renderer` swaps it onto `env.renderer`, and the
   factories take `simulator` and `renderer` independently. Without `--render`, Isaac draws with Isaac
   and the other three draw with MuJoCo, whose env they are; `--render newton` and `--render genesis`
   attach that renderer also over their own physics. All sixteen pairings work for both arms.
@@ -314,8 +294,9 @@ policy can be measured against a change of physics, of renderer, or both (`--sim
   the scene is exported to an MJCF beside the robot's meshes (`sim/mjcf.py`, which Newton and Genesis
   both read, since the engine packages do not import each other), one control period runs as a CUDA
   graph, and the result is copied back into `data` so sites, kinematics, contacts and cameras keep
-  reading MuJoCo. It reproduces MuJoCo to within about 1e-4 rad away from contact and follows it
-  through a pick and place. Limits: no `domain_randomization` (it edits the MjModel after Newton is
+  reading MuJoCo. It runs with the friction options of the env's own MuJoCo model (below). Without contact it
+  follows MuJoCo to 0.17 mrad RMS on the SO-101 and 0.008 on the ViperX 300 S ([BENCHMARK.md](BENCHMARK.md#agreement-between-the-engines)),
+  and it follows it through a pick and place. Limits: no `domain_randomization` (it edits the MjModel after Newton is
   built), a free joint's `qvel` is Newton's world-frame velocity, and contacts differ by a pad or
   two where the gripper rests on the table. A policy that runs on MuJoCo runs on Newton
   (`PolicyTraits.runs_on`).
@@ -331,7 +312,8 @@ policy can be measured against a change of physics, of renderer, or both (`--sim
     dedicated collider for the box pads on the box cube, the cube tips over as it is released (14 of 20 seeds in the tuning audit) and ends
     about 19 mm from where MuJoCo leaves it on average.
 
-  With them the core `demo` places the cube in 10 of 10 seeds on both arms, on average 0.9 mm (SO-101)
+  The placement numbers and the tuning comparisons here were measured on Genesis 1.6.0; the held cube, the
+  repeat and the cost hold on 1.7.0. With them the core `demo` places the cube in 10 of 10 seeds on both arms, on average 0.9 mm (SO-101)
   and 0.6 mm (ViperX) from where MuJoCo leaves it, a held cube moves at most 0.4 mm in 60 s, and a run
   repeats bit for bit on one machine. It costs about 40 ms per control step (MuJoCo:
   about 1 to 4 ms; [BENCHMARK.md](BENCHMARK.md)). The settings are per engine and matched to MuJoCo, not measured against a physical value ([J](#j-what-the-framework-guarantees-and-which-tasks-belong-in-it)); there is no per-geom tuning. Limits: checked on single-cube scenes, no
@@ -363,7 +345,7 @@ policy can be measured against a change of physics, of renderer, or both (`--sim
   block or `backend: ros2_sim` with a non-MuJoCo simulator or renderer;
   `SharedWorld`, the ROS2 bridge and TurtleBot stay MuJoCo-only. With Isaac in the pairing
   `--serve` runs the `Host` on the main thread.
-- **One environment.** Newton is a default dependency, pinned to the version Isaac Sim 6.2.0.0 pins
+- **One environment.** Newton is a default dependency, pinned to the version Isaac Sim 6.3.0.0 pins
   (`pyproject.toml` has the versions, `mujoco` and `mujoco-warp` included), so it and Isaac share one environment and one
   lock with no conflict and nothing overridden for them. A newer Newton would need a newer mujoco-warp and split them into two
   environments; following Isaac is what keeps one. One ordering rule: Kit brings its own warp,
@@ -371,43 +353,40 @@ policy can be measured against a change of physics, of renderer, or both (`--sim
   factories start Isaac first (`start_isaac_first`), and nothing may import `newton` or `warp`
   at collection or import time (hence `find_spec`, not `importorskip`, in the Newton tests). Genesis
   adds no ordering rule; it is imported when the first Genesis env or renderer is built.
-- **Genesis joins that environment through three overrides.** `genesis-world==1.6.0` is an optional
+- **Genesis joins that environment through two overrides.** `genesis-world==1.7.0` is an optional
   extra, `genesis`, and resolves next to `isaac` only with these entries in `[tool.uv]
   override-dependencies`:
-  - `trimesh>=5.0.0`: Genesis needs it, `isaacsim-core` 6.2.0.0 pins 4.11.1. Of the engines here only
+  - `trimesh>=5.0.0`: Genesis needs it, `isaacsim-core` 6.3.0.0 pins 4.11.1. Of the engines here only
     Newton loads meshes through trimesh, and the SO-101 and ViperX meshes come out vertex for vertex
     the same on both versions; Isaac's robot import and scenes do not import it (two replicator
     extensions this repo does not load do).
-  - `coacd>=1.0.14`: Genesis needs it, `isaacsim-core` pins 1.0.7. Nothing in Isaac Sim imports it.
   - `opencv-python; python_version < '0'`: Genesis asks for the GUI wheel, which installs into the same
     `cv2/` folder as the headless wheels lerobot and Isaac Sim bring, leaving a mix of files whose
     version depends on install order. The marker never holds, so the wheel is never installed; Genesis
     uses cv2 only for image export and a preview window.
 
-  No older Genesis avoids them (up to 1.4.4 it needs `pillow<12`, Isaac needs `>=12.1.1`). The first two
-  apply to the whole lock, so Isaac runs on trimesh 5.2.5 and coacd 1.0.14 with or without the extra;
-  Isaac's collision geometry and trajectories on both arms were checked unchanged. Re-check all three
+  No older Genesis avoids them (up to 1.4.4 it needs `pillow<12`, Isaac needs `>=12.1.1`). The trimesh one
+  applies to the whole lock, so Isaac runs on trimesh 5.2.5 with or without the extra. Re-check both
   when `isaacsim` or `genesis-world` moves.
-- **Contact settings carry over to Newton by hand.** `SolverMuJoCo.register_custom_attributes` is called
+- **Contact settings carry over to Newton from the MuJoCo model.** `SolverMuJoCo.register_custom_attributes` is called
   before the MJCF is read, or the pads' `condim`, `solref` and `solimp` are dropped. MuJoCo's writer omits
   trailing default numbers (`solref="0.004"`) and Newton reads them as zero, so `scene_mjcf` writes them
-  out (for Genesis too). mujoco-warp has no no-slip solver (`noslip_iterations > 0` raises), which is what holds the SO-101's
-  cube in MuJoCo, so Newton runs `cone="elliptic"` with `impratio` 20 (the description's `sim_overrides.newton`
-  may change it). Without a substitute the SO-101's cube creeps 15 mm in 12 s. The SO-101 sets `impratio` 30
-  (the scripted pick starts to fail from about 100) and, on its pads, `condim` 6 with torsional and rolling
-  friction (they stop the cube turning in the jaws) and a contact damping ratio of 2; the cube then moves
-  at most 0.7 mm in 60 s. The hold is measured after a 10 s settle, because the cube turns and seats itself
-  between the jaws as they take its weight (up to about 2.5 mm, in the first seconds) and then stops;
+  out (for Genesis too). `NewtonPhysics` passes the `cone`, `impratio` and `noslip_iterations` of the env's own compiled
+  MuJoCo model to `SolverMuJoCo`, so a robot is set up once, for MuJoCo, and Newton has no settings of its own: the SO-101
+  runs a pyramidal cone with the no-slip pass that holds its cube, the ViperX 300 S an elliptic cone with `impratio` 30 and
+  no such pass (`tests/core/unit/test_newton_solver_options.py`). The hold is measured after a 10 s settle, because the cube
+  turns and seats itself between the jaws as they take its weight and then stops;
   `tests/core/acceptance/test_held_cube.py` checks every robot and engine at under 2 mm over the next 60 s
-  (SO-101 MuJoCo 0.01 mm, SO-101 Newton 0.7, SO-101 Genesis 0.4, ViperX MuJoCo 1.3, ViperX Newton 0.3,
-  ViperX Genesis 0.3, both on Isaac Sim 0.00).
+  (SO-101: MuJoCo 0.01 mm, Newton 0.01, Genesis 0.40, Isaac Sim 0.00; ViperX 300 S: MuJoCo 1.2, Newton 0.27,
+  Genesis 0.39, Isaac Sim 0.03).
 - **The ViperX on MuJoCo integrates implicit-fast, with stiffer friction and a damped contact.** Its arm
   actuators are soft and damped, and with the default Euler integrator the held arm trembles and shakes a held
   cube loose (1.5-3 mm in 60 s); `implicitfast` stops that, as in Newton's solver. What is left is MuJoCo's soft
   friction, which the stock gripper (about 1 N per side) does not hold against: `impratio` 30 and a contact
   damping ratio of 3 on the pads and the cube bring the drift to at most 1.4 mm over ten seeds (60 s after a
-  10 s settle; 1.3 mm in the test's four). Damping the pads alone is worse (2.9 mm), because MuJoCo averages the two geoms' `solref`.
-  No-slip is not the fix here: it drops the ViperX's cube.
+  10 s settle). Damping the pads alone is worse (2.9 mm), because MuJoCo averages the two geoms' `solref`.
+  No-slip is not the fix here: it drops the ViperX's cube. These drift numbers and the no-slip result were measured on
+  MuJoCo 3.12.0; on 4.1.0 the test's four seeds drift at most 1.2 mm.
 
 ## J. What the framework guarantees, and which tasks belong in it
 

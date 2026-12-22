@@ -92,7 +92,7 @@ class IsaacSimulationCore:
 
         self._sim = SimulationManager
         self._sim.set_physics_dt(1.0 / physics_hz)
-        # PhysX on the CPU (RTX still renders on the GPU). Isaac Sim 6.2's scene
+        # PhysX on the CPU (RTX still renders on the GPU). Isaac Sim's scene
         # defaults are GPU dynamics and a GPU broadphase, so this has to be said,
         # once the physics scene exists and before `initialize_physics`.
         self._sim.set_device("cpu")
