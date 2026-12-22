@@ -9,7 +9,9 @@ description = "Modular robotics starter for MuJoCo, ROS2, visual servoing, and l
 requires-python = ">=3.12,<3.13"
 license = { file = "LICENSE" }
 dependencies = [
-    "mujoco>=3.2",
+    # >=4.1: from 4.0 the `mujoco` package is split, and an older `mujoco` beside newton's `mujoco-core` would
+    # install two copies of the same `mujoco/` folder. newton[sim] keeps mujoco-core at 4.1, so this resolves to 4.1.0.
+    "mujoco>=4.1",
     "numpy>=2.0",
     "imageio>=2.34",
     "imageio-ffmpeg>=0.6.0",
@@ -31,15 +33,15 @@ dependencies = [
     "import-linter>=2.1",
     # Training and inference: gymnasium for the GymnasiumAdapter; torch + lerobot for ACT and Diffusion
     # Policy (lerobot's `diffusion` extra brings diffusers). lerobot pins numpy<2.3.0 and isaacsim-kernel
-    # pins numpy==2.3.1, so the numpy override under [tool.uv] forces numpy<2.3 for both (Isaac runs on 2.2.x).
+    # pins numpy==2.4.6, so the numpy override under [tool.uv] forces numpy<2.3 for both (Isaac runs on 2.2.x).
     "gymnasium>=1.4.0,<2.0",
     "torch>=2.7,<2.12",
     "torchvision>=0.22,<0.27",
     "lerobot[diffusion]>=0.6.1",
     "scipy>=1.11",  # used by the research plugin's image edits
-    # Newton physics and renderer (physai.sim.newton). Pinned to the Newton that isaacsim-core 6.2.0.0 pins,
-    # which also fixes mujoco and mujoco-warp (3.12.0), so adding the `isaac` extra changes none of them.
-    "newton[sim]==1.6.1",
+    # Newton physics and renderer (physai.sim.newton). Pinned to the Newton that isaacsim-core 6.3.0.0 pins,
+    # which also fixes mujoco and mujoco-warp (4.1.0), so adding the `isaac` extra changes none of them.
+    "newton[sim]==1.9.0",
     "trimesh>=4.6.8",  # loads the MJCF meshes
 ]
 
@@ -47,10 +49,10 @@ dependencies = [
 # Isaac Sim, the one optional part: several GB, an NVIDIA GPU and an accepted EULA (docs/DECISIONS.md, D).
 # No macOS wheels. `uv sync --extra isaac` adds it to the default environment without changing a version
 # the default already has.
-isaac = ["isaacsim[all,extscache]==6.2.0.0; sys_platform != 'darwin'"]
+isaac = ["isaacsim[all,extscache]==6.3.0.0; sys_platform != 'darwin'"]
 # Genesis World, the fourth simulator and renderer (physai.sim.genesis). Pinned exactly. It only installs next to
 # the isaac extra through the overrides under [tool.uv] (docs/DECISIONS.md, I).
-genesis = ["genesis-world==1.6.0"]
+genesis = ["genesis-world==1.7.0"]
 # SmolVLA (study 01): transformers, accelerate and num2words on top of the default environment.
 smolvla = ["lerobot[smolvla]>=0.6.1"]
 
@@ -90,16 +92,14 @@ markers = [
 
 [tool.uv]
 # Overrides (the reasons are in docs/DECISIONS.md, I):
-#   numpy:  lerobot needs numpy<2.3 and isaacsim-kernel pins numpy==2.3.1 (Isaac runs on 2.2.x).
-#   trimesh, coacd: genesis-world 1.6.0 needs trimesh>=5.0.0 and coacd>=1.0.14; isaacsim-core 6.2.0.0 pins
-#           trimesh==4.11.1 and coacd==1.0.7.
+#   numpy:  lerobot needs numpy<2.3 and isaacsim-kernel pins numpy==2.4.6 (Isaac runs on 2.2.x).
+#   trimesh: genesis-world 1.7.0 needs trimesh>=5.0.0; isaacsim-core 6.3.0.0 pins trimesh==4.11.1.
 #   opencv-python: genesis-world asks for the GUI wheel, which installs into the same cv2/ folder as the headless
 #           wheels lerobot and isaacsim-core bring. The marker never holds, so it is never installed.
 # Every other version follows the pins of isaacsim and lerobot.
 override-dependencies = [
     "numpy>=2.0,<2.3",
     "trimesh>=5.0.0",
-    "coacd>=1.0.14",
     "opencv-python; python_version < '0'",
 ]
 index-strategy = "unsafe-best-match"
@@ -174,7 +174,7 @@ name = "newton/warp stay confined to the newton backend"
 type = "forbidden"
 source_modules = ["physai"]
 forbidden_modules = ["newton", "warp"]
-# Only physai.sim.newton (the SolverMuJoCo stepper and the tiled-camera renderer)
+# Only physai.sim.newton (the SolverMuJoCo stepper and the camera-sensor renderer)
 # may import them, inside the classes that use them, so importing physai never
 # needs the newton extra. Everything else reaches Newton through a robot env
 # or a renderer object (docs/DECISIONS.md, I).

@@ -39,7 +39,7 @@ class NewtonRenderer:
     ) -> None:
         import newton
         import warp as wp
-        from newton.sensors import SensorTiledCamera
+        from newton.sensors import SensorCamera
 
         require_cuda(wp)
         self._newton, self._wp = newton, wp
@@ -79,15 +79,19 @@ class NewtonRenderer:
         self._pad_geom = mujoco.mj_name2id(
             model, mujoco.mjtObj.mjOBJ_GEOM, "target_pad"
         )
-        self._sensor = SensorTiledCamera(self._newton_model)
-        self._sensor.utils.create_default_light(
+        self._sensor = SensorCamera(
+            self._newton_model,
+            # Shadows need this switch and the light's own.
+            default_render_config=SensorCamera.RenderConfig(enable_shadows=True),
+            default_clear_data=SensorCamera.ClearData(
+                clear_color=SKY[0] | (SKY[1] << 8) | (SKY[2] << 16) | (255 << 24)
+            ),
+        )
+        self._sensor.create_default_light(
             enable_shadows=True, direction=wp.vec3f(*KEY_LIGHT_DIRECTION)
         )
-        self._color = self._sensor.utils.create_color_image_output(width, height)
+        self._color = self._sensor.allocate_image_color(1, width, height)
         self._rays: dict[float, object] = {}
-        self._clear = SensorTiledCamera.ClearData(
-            clear_color=SKY[0] | (SKY[1] << 8) | (SKY[2] << 16) | (255 << 24)
-        )
         self._target: np.ndarray | None = None
 
     def render(self, name: str) -> np.ndarray:
@@ -109,24 +113,22 @@ class NewtonRenderer:
             fovy = float(self.model.cam_fovy[camera])
             position, matrix = self.data.cam_xpos[camera], self.data.cam_xmat[camera]
         if fovy not in self._rays:
-            self._rays[fovy] = self._sensor.utils.compute_camera_rays_pinhole(
-                self.width, self.height, camera_fovs=float(np.radians(fovy))
+            self._rays[fovy] = self._sensor.compute_camera_rays_pinhole(
+                self.width,
+                self.height,
+                fov=float(np.radians(fovy)),
+                device=self._newton_model.device,
             )
         quat = np.zeros(4)
         mujoco.mju_mat2Quat(quat, matrix)
         w, x, y, z = quat
         pose = wp.array(
-            [[wp.transformf(wp.vec3f(*position), wp.quatf(x, y, z, w))]],
+            [wp.transformf(wp.vec3f(*position), wp.quatf(x, y, z, w))],
             dtype=wp.transformf,
         )
-        self._sensor.update(
-            state,
-            pose,
-            self._rays[fovy],
-            color_image=self._color,
-            clear_data=self._clear,
-        )
-        rgba = self._sensor.utils.to_rgba_from_color(self._color).numpy()
+        self._sensor.update(state, pose, self._rays[fovy], color_image=self._color)
+        # Each uint32 is R | G<<8 | B<<16 | A<<24.
+        rgba = self._color.numpy().view(np.uint8)
         return rgba.reshape(self.height, self.width, 4)[:, :, :3].copy()
 
     def _move_target(self, target: np.ndarray) -> None:

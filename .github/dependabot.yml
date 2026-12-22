@@ -6,7 +6,7 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
-    # `isaacsim` and the packages Isaac Sim does not pin. isaacsim-core / -kernel 6.2.0.0 pin 96 packages exactly
+    # `isaacsim` and the packages Isaac Sim does not pin. isaacsim-core / -kernel 6.3.0.0 pin 97 packages exactly
     # (mujoco, newton, numpy, fastapi, uvicorn, torch, ... and most of what they pull in), and the lock keeps one
     # version of each with or without the `isaac` extra, so isaacsim is the one lever: every other version
     # follows it. A bump of the others on their own cannot resolve, so they are left out. A bump of isaacsim alone
