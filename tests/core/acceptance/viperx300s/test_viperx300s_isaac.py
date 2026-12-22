@@ -24,14 +24,34 @@ pytestmark = [
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
+BASE = "/vx300s/Geometry/base_link"
+MAX_OFFSET_MM = 0.01
+MAX_TILT_MRAD = 0.01
+
+
 @pytest.fixture(scope="module")
 def env():
-    """The env of the ViperX manifest (table, cube and target included: the contact with the table is what the
-    solver settings are about), at 600 Hz, the shared timestep the env is pinned away from."""
+    """The env of the ViperX manifest (table, cube and target included: the base overlaps the table), at the shared
+    600 Hz. Contact reports are authored on the base, the table and the floor so the tests can count their contacts;
+    reporting changes no dynamics."""
     from physai.config import load_manifest
     from physai.config.compat import with_overrides
     from physai.runtime import create_session
+    from physai.sim.isaac import core
 
+    original = core.IsaacSimulationCore.reset_simulation
+
+    def with_contact_reports(self):
+        import omni.usd
+        from pxr import PhysxSchema
+
+        stage = omni.usd.get_context().get_stage()
+        for path in (BASE, "/World_table", "/World_ground"):
+            reports = PhysxSchema.PhysxContactReportAPI.Apply(stage.GetPrimAtPath(path))
+            reports.CreateThresholdAttr(0.0)
+        return original(self)
+
+    core.IsaacSimulationCore.reset_simulation = with_contact_reports
     manifest = with_overrides(
         load_manifest(
             REPO_ROOT / "configs/manifests/viperx300s_single_cube_fixed_place.yaml"
@@ -39,9 +59,12 @@ def env():
         simulator="isaac",
         policy="idle",
         seed=0,
-        robot_config={"cameras": [], "physics_hz": 600},
+        robot_config={"cameras": []},
     )
-    session = create_session(manifest, render=False)
+    try:
+        session = create_session(manifest, render=False)
+    finally:
+        core.IsaacSimulationCore.reset_simulation = original
     try:
         robot = session.runtime.robot
         yield (
@@ -61,11 +84,11 @@ def test_the_mjcf_joint_model_is_applied_to_every_joint(env):
     assert_joint_model_matches_mjcf(env)
 
 
-def test_the_articulation_solver_settings_reach_physx_and_the_waist_holds_home_at_600_hz(
+def test_the_waist_holds_home_at_the_shared_600_hz_and_the_solver_settings_reach_physx(
     env,
 ):
-    """At the shared 600 Hz (the env is pinned to 60 Hz by default) the waist holds within 5 mrad of its command
-    with the env's solver counts; PhysX's default counts left it 0.12 rad off (docs/DECISIONS.md, D)."""
+    """At the shared 600 Hz the waist holds within 5 mrad of its command with PhysX's default solver counts
+    (docs/DECISIONS.md, D)."""
     import numpy as np
 
     from physai.contracts import Action, GripperCommand
@@ -82,3 +105,32 @@ def test_the_articulation_solver_settings_reach_physx_and_the_waist_holds_home_a
             Action(joint_position=home.copy(), gripper=GripperCommand(position=1.0))
         )
     assert np.abs(np.asarray(obs.joint_state.position[:6]) - home).max() < 0.005
+
+
+def test_the_base_stays_on_its_pose_and_touches_neither_the_table_nor_the_floor(env):
+    """The base mesh overlaps the table by 2 mm. MuJoCo forms no contact between bodies welded to the world, so
+    neither does the env (`filter_world_welded_contacts`); otherwise the base is pushed back 2 mm along x under a
+    force that grows as 1/dt^2 (docs/DECISIONS.md, D)."""
+    import numpy as np
+
+    assert ("/vx300s/Geometry/base_link", "/World_table") in env.welded_contact_filters
+    env.reset(seed=900)
+    sim = env.core._sim
+    dt = float(sim.get_physics_dt())
+    contacts = sim.get_physics_sim_view().create_rigid_contact_view(
+        BASE,
+        filter_patterns=["/World_ground", "/World_table"],
+        max_contact_data_count=64,
+    )
+    done = 0
+    for substeps in (10, 100):
+        while done < substeps:
+            sim.step()
+            done += 1
+        position, quat = env.articulation.get_world_poses()
+        position, quat = np.asarray(position)[0], np.asarray(quat)[0]
+        assert np.abs(position).max() * 1e3 < MAX_OFFSET_MM, (substeps, position)
+        # arccos(w) cannot resolve a tilt this small in float32, the vector part can
+        assert 2e3 * np.linalg.norm(quat[1:]) < MAX_TILT_MRAD, (substeps, quat)
+        points = np.asarray(contacts.get_contact_data(dt)[4])[0]
+        assert points.tolist() == [0, 0], (substeps, points)

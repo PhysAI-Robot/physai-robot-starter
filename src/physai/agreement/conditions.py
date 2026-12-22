@@ -119,7 +119,7 @@ def meaning(condition: str, engine: str, robot: str) -> str:
         config = create_env_config(robot, simulator="isaac")
         shared = f"Timestep: 1/{round(1 / DEFAULT_TIMESTEP)} s (shared), {_substeps(DEFAULT_TIMESTEP)} substeps"
         isaac_rate = (
-            f"a pinned {config.physics_hz:g} Hz (the one exception, docs/DECISIONS.md, D)"
+            f"{config.physics_hz:g} Hz, not the shared step"
             if config.physics_hz and config.physics_hz != 1 / DEFAULT_TIMESTEP
             else f"the shared 1/{round(1 / DEFAULT_TIMESTEP)} s"
         )
@@ -130,10 +130,11 @@ def meaning(condition: str, engine: str, robot: str) -> str:
             "isaac": f"Timestep: {isaac_rate}; PhysX on the CPU; the MJCF joint model applied; "
             f"{_isaac_solver(config)}; link velocities zeroed at reset"
             + (
-                "; no collider on a mesh the MJCF never collides (the base)."
+                "; no collider on a mesh the MJCF never collides (the base)"
                 if robot in MJCF_COLLISION_ROBOTS
-                else "."
-            ),
+                else ""
+            )
+            + "; no contact between a body welded to the world and the scene's static colliders.",
         }[engine]
     if condition == "engine_defaults":
         from ..robots.registry import create_env_config
@@ -148,10 +149,11 @@ def meaning(condition: str, engine: str, robot: str) -> str:
             "isaac": f"{PHYSX_DEFAULT_HZ:g} Hz (PhysX's default step), the MJCF joint model off (armature, joint friction and damping 0), "
             f"PhysX's own articulation solver counts (TGS, {position} position and {velocity} velocity); link velocities still zeroed at reset"
             + (
-                "; the importer's colliders kept, base included."
+                "; the importer's colliders kept, base included"
                 if robot in MJCF_COLLISION_ROBOTS
-                else "."
-            ),
+                else ""
+            )
+            + "; every contact kept, a welded body's with the floor and table included.",
         }[engine]
     return "Not run."
 
@@ -170,6 +172,7 @@ def overrides(
             "apply_mjcf_joint_model": False,
             "articulation_position_iterations": None,
             "articulation_velocity_iterations": None,
+            "filter_world_welded_contacts": False,
             **(
                 {"apply_mjcf_collision": False}
                 if robot in MJCF_COLLISION_ROBOTS

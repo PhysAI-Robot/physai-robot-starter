@@ -65,9 +65,7 @@ print timings; the numbers above were taken with wall-clock timers wrapped aroun
 - Isaac Sim's physics cost is mostly a fixed overhead of about 5.7 ms per `SimulationManager.step()` call, so
   it grows with the number of substeps and not with the size of the timestep: about 13 ms for 2 substeps (60 Hz)
   and 116 ms for 20 (600 Hz) with the two cameras rendering. Without cameras the same 20 calls take about 68 ms.
-- **The ViperX 300 S on Isaac Sim runs at 60 Hz, not at the shared timestep, so it is not comparable with this
-  table**, and nothing in this table is a ViperX 300 S number ([DECISIONS.md](DECISIONS.md), D). On the other three
-  simulators it uses the shared 1/600 s.
+- This table is the SO-101; nothing in it is a ViperX 300 S number. The ViperX 300 S's agreement is measured below.
 - The Isaac Sim row has the SO-101's importer base collider and PhysX's default solver counts. Dropping the collider
   where the MJCF has none ([DECISIONS.md](DECISIONS.md), D) did not change the cost of physics at 1/600 s without
   cameras measurably: 72.8 ms with it and 66.9 and 72.4 ms without it in two sessions, a spread between sessions
@@ -106,3 +104,21 @@ engines' repeats are in the report (at most 0.04 mm in the held-cube creep of Ne
 Not covered: sliding contact (a pushed cube), the task outcome and the rendered image. In the same runs Isaac Sim lifts the
 cube 54, 61 and 50 steps earlier than MuJoCo on seeds 0-2, mostly because its observations carry no `ee_pose`
 ([DECISIONS.md](DECISIONS.md), D), so `lifted_at` is not a comparison between engines.
+
+The ViperX 300 S on MuJoCo and Isaac Sim, the same report and condition ("matched by model"), every engine at 1/600 s with 20 substeps
+per 30 Hz control step; Isaac Sim with PhysX on the CPU, the MJCF joint model, PhysX's default solver counts and no contact between
+the base and the table or the floor ([DECISIONS.md](DECISIONS.md), D). Commit a9c33f2 (working tree with uncommitted changes), 2026-12-22.
+Newton and Genesis were not measured for this robot.
+
+| Level | MuJoCo | Newton | Genesis | Isaac Sim |
+| --- | ---: | ---: | ---: | ---: |
+| Model: base pose difference (um, urad) | reference | not measured | not measured | 0.015, 0.060 |
+| Free motion: pooled RMS against MuJoCo (mrad) | reference | not measured | not measured | 4.196 |
+| First observation: largest distance from HOME (mrad) | 0.000 | not measured | not measured | 0.000 |
+| Resting cube: dz against MuJoCo, mean of seeds 900-902 (mm) | reference | not measured | not measured | +0.2302 |
+| Held cube: largest creep in 30 s, seeds 0-2 (mm) | 0.380 | not measured | not measured | 0.020 |
+
+Isaac Sim's difference between its two runs of each probe is 0 at every level. The levels mean what they do for the SO-101 above. The
+free-motion gap is larger than the SO-101's and sits mostly in one joint (the elbow: 10.27 mrad RMS, 19.28 mrad at most); its cause
+is not known. Isaac Sim lifts the cube 41 or 42 steps earlier than MuJoCo (step 89 against 130 or 131) on seeds 0-2, so `lifted_at`
+is not a comparison between engines ([DECISIONS.md](DECISIONS.md), D).

@@ -30,25 +30,17 @@ def test_the_default_timestep_gives_a_control_period_of_exactly_one_30th_of_a_se
     assert substeps / IsaacEnvConfig().physics_hz == pytest.approx(1 / 30, abs=1e-15)
 
 
-def test_the_viperx_isaac_env_is_pinned_to_60_hz_whatever_the_scene_timestep_is():
-    """A documented exception (docs/DECISIONS.md, D): at 600 Hz test_held_cube[viperx300s-isaac] fails on seed 0
-    and, with PhysX's default solver, the waist settles 0.12 rad off its command. Removing or changing the pin
-    must be a decision."""
+def test_the_viperx_isaac_env_takes_the_scene_timestep_like_the_other_engines():
     scene = SingleCubePlaceSceneConfig(**scene_defaults())
-    assert ViperX300SIsaacEnvConfig().physics_hz == 60
-    assert ViperX300SIsaacEnvConfig(scene=scene).physics_hz == 60
+    assert ViperX300SIsaacEnvConfig(scene=scene).physics_hz == 600
     assert (
-        ViperX300SIsaacEnvConfig(scene=replace(scene, timestep=0.002)).physics_hz == 60
+        ViperX300SIsaacEnvConfig(scene=replace(scene, timestep=0.002)).physics_hz == 500
     )
-    assert create_env_config("viperx300s", simulator="isaac").physics_hz == 60
+    assert create_env_config("viperx300s", simulator="isaac").physics_hz == 600
 
 
-def test_the_isaac_articulation_solver_settings_are_the_documented_ones():
-    """The SO-101 runs PhysX's default counts (None). The ViperX 300 S runs 4 position and 0 velocity iterations:
-    with PhysX's default (32 and 1) its waist is left off its command by an offset that grows as 1/dt^2
-    (docs/DECISIONS.md, D)."""
-    assert IsaacEnvConfig().articulation_position_iterations is None
-    assert IsaacEnvConfig().articulation_velocity_iterations is None
-    config = ViperX300SIsaacEnvConfig()
-    assert config.articulation_position_iterations == 4
-    assert config.articulation_velocity_iterations == 0
+def test_the_isaac_articulation_solver_runs_physx_default_counts_for_both_arms():
+    """None leaves the counts PhysX authors itself (docs/DECISIONS.md, D)."""
+    for config in (IsaacEnvConfig(), ViperX300SIsaacEnvConfig()):
+        assert config.articulation_position_iterations is None
+        assert config.articulation_velocity_iterations is None

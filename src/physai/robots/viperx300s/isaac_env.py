@@ -41,6 +41,7 @@ from ...sim.isaac.description import (
     apply_gravity_compensation,
     articulation_root_path,
     ensure_physics_scene,
+    filter_world_welded_contacts,
     get_stage,
     zero_initial_link_velocities,
 )
@@ -88,13 +89,6 @@ class ViperX300SIsaacEnvConfig(IsaacEnvConfig):
     )
     cameras: tuple[str, ...] = ("front", "wrist")
     max_steps: int = 600
-    # Pinned to 60 Hz, not the scene's timestep: at 600 Hz test_held_cube[viperx300s-isaac] fails on seed 0, the
-    # first episode of a fresh process (docs/DECISIONS.md, D).
-    physics_hz: float | None = 60.0
-    # The articulation's PhysX solver counts (TGS), chosen against PhysX's default (32 and 1), under which the
-    # waist settles off its command (docs/DECISIONS.md, D).
-    articulation_position_iterations: int | None = 4
-    articulation_velocity_iterations: int | None = 0
     # None keeps the MJCF's own +-35 N finger force limit (the SO-101's 0.3 is its units).
     gripper_force_limit: float | None = None
     cube_x_range: tuple[float, float] = DEFAULT_CUBE_X_RANGE
@@ -204,6 +198,11 @@ class ViperX300SIsaacEnv(SO101IsaacEnv):
             int(self.model.jnt_qposadr[cube_joint]) if cube_joint >= 0 else None
         )
 
+        self.welded_contact_filters: list[tuple[str, str]] = (
+            filter_world_welded_contacts(self.stage, self.model, self.robot_prim_path)
+            if self.cfg.filter_world_welded_contacts
+            else []
+        )
         apply_articulation_solver(
             self.stage,
             self.robot_prim_path,

@@ -547,6 +547,81 @@ def apply_mjcf_collision(stage: Any, model: Any) -> list[str]:
     return switched_off
 
 
+def welded_collider_bodies(model: Any) -> list[str]:
+    """The MJCF bodies welded to the world (no joint between them and it) that have a geom that collides.
+
+    MuJoCo checks no contact between two geoms whose bodies share one weld group, so such a body and
+    the static geoms of the scene (the floor, the table) never touch in it. The world body itself is left out.
+    """
+    return [
+        model.body(body).name
+        for body in range(1, model.nbody)
+        if model.body_weldid[body] == 0
+        and any(
+            model.geom_contype[geom] or model.geom_conaffinity[geom]
+            for geom in range(model.ngeom)
+            if model.geom_bodyid[geom] == body
+        )
+    ]
+
+
+def static_colliders(stage: Any, robot_prim_path: str) -> list[str]:
+    """The prims outside the robot that collide and belong to no rigid body: the scene's static colliders.
+
+    The scene builds the floor and the table beside the robot as static colliders, the counterpart of the
+    geoms on the MJCF's world body, so they are read from the stage and not by name.
+    """
+    from pxr import UsdPhysics
+
+    found = []
+    for prim in stage.Traverse():
+        path = str(prim.GetPath())
+        if path == robot_prim_path or path.startswith(robot_prim_path + "/"):
+            continue
+        if not prim.HasAPI(UsdPhysics.CollisionAPI):
+            continue
+        ancestor = prim
+        while ancestor and not ancestor.IsPseudoRoot():
+            if ancestor.HasAPI(UsdPhysics.RigidBodyAPI):
+                break
+            ancestor = ancestor.GetParent()
+        else:
+            found.append(path)
+    return found
+
+
+def filter_world_welded_contacts(
+    stage: Any, model: Any, robot_prim_path: str
+) -> list[tuple[str, str]]:
+    """Filter the contacts between the robot's world-welded bodies and the scene's static colliders.
+
+    In the MJCF the base of an arm and the table or floor it stands on are all welded to the world, and
+    MuJoCo forms no contact between them. In Isaac Sim the base is a link of an articulation that is not
+    fixed-base, so a base mesh that overlaps the table (the ViperX 300 S's does by 2 mm) or touches the floor
+    is in contact, and the root joint, which holds it softly, answers with a force that grows as 1/dt^2.
+    `FilteredPairsAPI` on each such link switches that contact off, the way MuJoCo's weld rule does.
+    Bodies that move (fingers, cubes) are left alone. Returns the (link, collider) prim paths filtered.
+    `model` is the MJCF model MuJoCo simulates; call before physics initialises.
+    """
+    from pxr import UsdPhysics
+
+    root = stage.GetDefaultPrim().GetName()
+    colliders = static_colliders(stage, robot_prim_path)
+    filtered = []
+    for body in welded_collider_bodies(model):
+        subpath = _geometry_subpath(stage, body)
+        if subpath is None:
+            continue  # a body of the scene, not of the robot
+        link = stage.GetPrimAtPath(f"/{root}/Geometry/{subpath}")
+        if not link.HasAPI(UsdPhysics.RigidBodyAPI):
+            continue
+        pairs = UsdPhysics.FilteredPairsAPI.Apply(link).CreateFilteredPairsRel()
+        for collider in colliders:
+            pairs.AddTarget(collider)
+            filtered.append((str(link.GetPath()), collider))
+    return filtered
+
+
 def articulation_root_path(stage: Any, robot_prim_path: str) -> str:
     """The prim carrying `ArticulationRootAPI` under the robot, else the robot prim.
 
@@ -572,9 +647,7 @@ def apply_articulation_solver(
     """Author the articulation's solver iteration counts (`PhysxArticulationAPI` on its root).
 
     Neither importer applies that API, so without this the counts are PhysX's schema defaults
-    (32 position, 1 velocity). With those defaults the ViperX 300 S's waist settles off its command
-    by an offset that grows as 1/dt^2; the mechanism is not known (docs/DECISIONS.md, D).
-    `None` leaves a count unauthored (the PhysX default).
+    (32 position, 1 velocity). `None` leaves a count unauthored (the PhysX default, docs/DECISIONS.md, D).
     """
     from pxr import PhysxSchema, Usd, UsdPhysics
 

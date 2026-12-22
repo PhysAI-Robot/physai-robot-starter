@@ -406,6 +406,18 @@ def _core(env: Any, engine: str) -> Any:
     return env.core if engine == "isaac" else env
 
 
+def _welded_contacts(env: Any) -> str:
+    """The contacts the env filtered between world-welded bodies and the scene's static colliders."""
+    if not env.cfg.filter_world_welded_contacts:
+        return "off: every contact kept"
+    pairs = env.welded_contact_filters
+    if not pairs:
+        return "on: no welded body collides in the MJCF"
+    return "on: " + ", ".join(
+        f"{link.rsplit('/', 1)[-1]} x {collider.strip('/')}" for link, collider in pairs
+    )
+
+
 def engine_settings(env: Any, engine: str) -> dict:
     """The settings the engine is running with, read back from it: the timestep, substeps and control
     period, where physics and rendering run, the joint model and the solver."""
@@ -431,8 +443,9 @@ def engine_settings(env: Any, engine: str) -> dict:
             if env.cfg.apply_mjcf_joint_model
             else "off (importer default: none)",
             base_collision="as the MJCF: no collider on a mesh it never collides"
-            if getattr(env.cfg, "apply_mjcf_collision", False)
+            if getattr(env, "mjcf_collision_off", None)
             else "the importer's colliders",
+            welded_contacts=_welded_contacts(env),
             solver={
                 "type": str(scene["solverType"]),
                 "broadphase": str(scene["broadphaseType"]),

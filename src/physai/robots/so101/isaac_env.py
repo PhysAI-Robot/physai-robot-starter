@@ -48,6 +48,7 @@ from ...sim.isaac.description import (
     apply_frames,
     apply_joint_model,
     apply_mjcf_collision,
+    filter_world_welded_contacts,
     zero_initial_link_velocities,
 )
 from ...sim.isaac.description import import_robot as isaac_import_robot
@@ -121,8 +122,12 @@ class IsaacEnvConfig:
     # whole base) have no collider in the stage, as in MuJoCo (`sim.isaac.description.apply_mjcf_collision`).
     # False keeps the importer's colliders, which is the engine default (docs/DECISIONS.md, D).
     apply_mjcf_collision: bool = True
-    # The articulation's PhysX solver iteration counts (TGS). None leaves PhysX's default, which the SO-101 runs
-    # (docs/DECISIONS.md, D). The ViperX 300 S sets its own.
+    # No contact between a body the MJCF welds to the world and the scene's static colliders (the floor, the table),
+    # as MuJoCo forms none (`sim.isaac.description.filter_world_welded_contacts`). False keeps every contact, which
+    # is the engine default (docs/DECISIONS.md, D).
+    filter_world_welded_contacts: bool = True
+    # The articulation's PhysX solver iteration counts (TGS). None leaves PhysX's default (32 and 1), which both robots
+    # run (docs/DECISIONS.md, D).
     articulation_position_iterations: int | None = None
     articulation_velocity_iterations: int | None = None
     render: bool = True
@@ -272,8 +277,17 @@ class SO101IsaacEnv:
             int(self.model.jnt_qposadr[cube_joint]) if cube_joint >= 0 else None
         )
 
-        if self.cfg.apply_mjcf_collision:
+        # The meshes whose collision this switched off (the report reads it back).
+        self.mjcf_collision_off: list[str] = (
             apply_mjcf_collision(self.stage, self.model)
+            if self.cfg.apply_mjcf_collision
+            else []
+        )
+        self.welded_contact_filters: list[tuple[str, str]] = (
+            filter_world_welded_contacts(self.stage, self.model, self.robot_prim_path)
+            if self.cfg.filter_world_welded_contacts
+            else []
+        )
         apply_articulation_solver(
             self.stage,
             self.robot_prim_path,

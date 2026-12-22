@@ -273,3 +273,101 @@ def test_the_usd_collision_wrapper_of_a_mesh_the_mjcf_never_collides_is_switched
     assert "/robot/Geometry/base_link/cover_1/cover" in active
     assert "/robot/Geometry/base_link/arm_link/plate_1/plate" in active
     assert stage.GetPrimAtPath("/robot/Geometry/base_link/plate").IsActive()
+
+
+_WELDED_MJCF = """
+<mujoco>
+  <worldbody>
+    <geom name="floor" type="plane" size="1 1 0.1"/>
+    <body name="base_link">
+      <geom type="box" size="0.05 0.05 0.05" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.05 0.05 0.05"/>
+      <body name="shoulder_link" pos="0 0 0.1">
+        <joint name="shoulder" type="hinge" axis="0 0 1"/>
+        <geom type="box" size="0.02 0.02 0.02"/>
+      </body>
+    </body>
+    <body name="cover" pos="0.5 0 0">
+      <geom type="box" size="0.05 0.05 0.05" contype="0" conaffinity="0"/>
+    </body>
+    <body name="table" pos="0.3 0 0">
+      <geom type="box" size="0.1 0.1 0.01"/>
+    </body>
+    <body name="cube" pos="0.3 0 0.05">
+      <freejoint/>
+      <geom type="box" size="0.02 0.02 0.02"/>
+    </body>
+  </worldbody>
+</mujoco>
+"""
+
+
+def _welded_stage():
+    pytest.importorskip("pxr")
+    from pxr import Usd, UsdGeom, UsdPhysics
+
+    stage = Usd.Stage.CreateInMemory()
+    root = UsdGeom.Xform.Define(stage, "/robot").GetPrim()
+    stage.SetDefaultPrim(root)
+    UsdGeom.Scope.Define(stage, "/robot/Geometry")
+    for path in (
+        "/robot/Geometry/base_link",
+        "/robot/Geometry/base_link/shoulder_link",
+    ):
+        UsdGeom.Xform.Define(stage, path)
+        UsdPhysics.RigidBodyAPI.Apply(stage.GetPrimAtPath(path))
+        mesh = UsdGeom.Mesh.Define(stage, f"{path}/shape")
+        UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
+    for path in ("/World_ground", "/World_table"):  # static colliders of the scene
+        UsdPhysics.CollisionAPI.Apply(UsdGeom.Cube.Define(stage, path).GetPrim())
+    cube = UsdGeom.Cube.Define(stage, "/World_cube").GetPrim()  # a body that moves
+    UsdPhysics.CollisionAPI.Apply(cube)
+    UsdPhysics.RigidBodyAPI.Apply(cube)
+    UsdGeom.Mesh.Define(stage, "/World_visual")  # no collision: not a collider
+    return stage
+
+
+def test_the_bodies_welded_to_the_world_that_collide_are_listed():
+    import mujoco
+
+    from physai.sim.isaac.description import welded_collider_bodies
+
+    model = mujoco.MjModel.from_xml_string(_WELDED_MJCF)
+    # the shoulder moves, the cover and the cube's free joint make them no welded collider, the world body is left out
+    assert welded_collider_bodies(model) == ["base_link", "table"]
+
+
+def test_the_static_colliders_of_the_scene_are_the_colliders_of_no_rigid_body():
+    from physai.sim.isaac.description import static_colliders
+
+    stage = _welded_stage()
+
+    assert static_colliders(stage, "/robot") == ["/World_ground", "/World_table"]
+
+
+def test_a_welded_robot_link_is_filtered_against_the_static_colliders_only():
+    import mujoco
+    from pxr import UsdPhysics
+
+    from physai.sim.isaac.description import filter_world_welded_contacts
+
+    stage = _welded_stage()
+    model = mujoco.MjModel.from_xml_string(_WELDED_MJCF)
+
+    pairs = filter_world_welded_contacts(stage, model, "/robot")
+
+    base = "/robot/Geometry/base_link"
+    assert pairs == [(base, "/World_ground"), (base, "/World_table")]
+    rel = UsdPhysics.FilteredPairsAPI(stage.GetPrimAtPath(base)).GetFilteredPairsRel()
+    assert [str(t) for t in rel.GetTargets()] == ["/World_ground", "/World_table"]
+    # a link that moves, and the cube, are left alone; the table is no part of the robot
+    for path in (f"{base}/shoulder_link", "/World_cube", "/World_table"):
+        assert not stage.GetPrimAtPath(path).HasAPI(UsdPhysics.FilteredPairsAPI)
+
+
+def test_the_switch_is_on_by_default_for_both_arms():
+    from physai.robots.so101.isaac_env import IsaacEnvConfig
+    from physai.robots.viperx300s.isaac_env import ViperX300SIsaacEnvConfig
+
+    assert IsaacEnvConfig().filter_world_welded_contacts is True
+    assert ViperX300SIsaacEnvConfig().filter_world_welded_contacts is True

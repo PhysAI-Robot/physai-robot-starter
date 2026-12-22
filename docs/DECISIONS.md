@@ -101,7 +101,7 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   `OMNI_KIT_ACCEPT_EULA=YES` is set by the person running Isaac, never by this repo, and the Isaac tests skip without it (the
   Newton tests skip without an NVIDIA GPU). `lerobot`'s `draccus` installs a top-level `tests` package, hence
   `tests/__init__.py`. Isaac Sim's livestream and web extensions are not exercised.
-- **All four engines step physics at one shared timestep, 1/600 s; the ViperX 300 S on Isaac Sim is the one exception.**
+- **All four engines step physics at one shared timestep, 1/600 s.**
   `DEFAULT_TIMESTEP` (`sim/mujoco/scenes/common.py`) is the one value every engine follows: MuJoCo takes it as its model's
   timestep, Newton and Genesis follow the MuJoCo model, `IsaacEnvConfig.physics_hz` is its inverse (a number set in the config
   overrides it), and a shared world takes it too. A manifest's `scene.overrides.timestep` or `world.timestep` replaces it, so
@@ -114,17 +114,31 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   gap against MuJoCo keeps falling with the timestep (0.64, 0.49 and 0.35 mrad at 1/300, 1/600 and 1/1200 s with 4 and 0 solver
   iterations; 0.48, 0.36 and 0.34 with PhysX's defaults), and the gap per level at 1/600 s is in
   [BENCHMARK.md](BENCHMARK.md#agreement-between-the-engines).
-- **The ViperX 300 S on Isaac Sim is pinned to 60 Hz.** `ViperX300SIsaacEnvConfig` sets `physics_hz` to 60 (a test reads it), so
-  its numbers are not comparable with the other engines' at the shared step. At 600 Hz `test_held_cube[viperx300s-isaac]`
-  fails on seed 0, the first episode of a fresh process: the cube slides 42 mm in the 60 s hold while the other seeds hold at 0.00 mm, and the same seed passes with 0.00 mm when it follows a hold and two
-  picks. **Known:** the failure is deterministic (identical to 15 digits over three fresh processes); the state the first reset
-  of a process leaves is disturbed (the base pushed 0.11 mm and tilted 1.4 mrad, the arm 4 mrad off HOME, reported joint
-  velocities of several rad/s, the same for any seed) while the cube's pose and the step of the first contact (76) are the same
-  as in a passing episode; the grasp then happens about 9 mm further back and 6 mm lower; and the failure disappears when the
-  contacts between the base and the table and ground are filtered (a diagnostic, not a setting). **Not known:** which of the
-  two surfaces matters, why the elbow ends on the other side of its friction band (±16 mrad, the candidate, not tested), and
-  whether the pin hides the same effect at 60 Hz. The SO-101 does not have the problem (7e-5 rad at 500 Hz). On MuJoCo, Newton and
-  Genesis the ViperX 300 S uses the shared 1/600 s.
+- **Isaac Sim forms no contact between a body welded to the world and the scene's static colliders, as MuJoCo forms none, and a
+  switch turns it off.** In the MJCF the arm's base, the table and the floor are all welded to the world (`body_weldid` 0) and
+  MuJoCo checks no contact between geoms of one weld group. In Isaac Sim the base is a link of an articulation that is not
+  fixed-base (its `ArticulationRootAPI` is on the base link and a fixed joint to the world holds it softly), so its contacts are
+  live. The ViperX 300 S's base mesh overlaps the table by 2.000 mm in x (four vertices, z 0 to 9 mm; MuJoCo's own geom distance
+  is -2.000 mm) and touches the floor flat. The contact pushed the base back 2.0 mm along x at 60, 300 and 600 Hz, against the root
+  joint, with a force on the table of 482, 10 941 and 52 725 N (13, 298 and 1436 times the robot's 36.7 N weight; the ratios 22.7
+  and 109 follow 1/dt^2, 25 and 100). At 600 Hz it left the waist 3.9 mrad off HOME with the 4 and 0 solver counts and 0.12 rad
+  off with PhysX's defaults, and it made `test_held_cube[viperx300s-isaac]` fail on seed 0, the first episode of a fresh process
+  (the cube slid out of the fingers; deterministic to 15 digits). `sim.isaac.description.filter_world_welded_contacts` reads from the
+  MJCF the bodies welded to the world that have a colliding geom, and from the stage the colliders that belong to no rigid body (the
+  floor and the table), and filters each pair with `FilteredPairsAPI`; bodies that move (the fingers, the cube) are left alone.
+  `IsaacEnvConfig.filter_world_welded_contacts` (default `True`, both arms) turns it off, which is the engine default. With it the
+  ViperX 300 S's base stays on its authored pose (0.00001 mm, 0.00006 mrad) with no contact point with the table or the floor, and
+  with PhysX's default solver the waist holds HOME within 0.000002 mrad and the first observation is within 0.0001 mrad at 60, 600
+  and 1200 Hz; seeds 0 to 3 hold in one process with seed 0 first (creep at most 0.05 mm) and the pick lifts at step 89 to 92 at all
+  three rates. The SO-101 has no welded body with a colliding geom (its base geoms are visual only), so the switch changes nothing
+  for it. **Which part is needed:** filtering only the base-table contact removes the offset and the failure under both solver
+  counts, filtering only the base-floor contact does not (PhysX defaults: waist 19 mrad and elbow 20 mrad off, lift at step 95 to
+  98; 4 and 0: elbow 17 mrad off), and moving `ArticulationRootAPI` to the root joint, which makes the articulation fixed-base,
+  removes it without filtering anything. **Not known:** why that force pushes the waist and no other joint; why, with only the
+  base-table contact filtered, seed 0 in the second episode of a process ends with the cube back on the table at 60 and 300 Hz;
+  how the contact behaves with no overlap (the overlap was not changed); and whether the weld rule is the whole difference for a
+  welded body that is not an arm's base (not measured). Neither a fixed joint's stiffness nor any other softness of the root joint
+  is a parameter in the stage, so it was not varied.
 - **PhysX runs on the CPU; the GPU is for rendering.** `IsaacSimulationCore` calls `SimulationManager.set_device("cpu")` before
   physics is initialized, which authors `enableGPUDynamics` false and the `MBP` broadphase on the physics scene. Without it
   Isaac Sim's scene defaults are GPU dynamics and a GPU broadphase, while `SimulationManager.get_device()` still says `cpu`
@@ -145,31 +159,22 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   RMS over the trajectory from 3.3-15 mrad (per joint) to 0.2-1.0 mrad, and the arm holds at 1200 and 1500 Hz, where it collapses
   without it. `reset()` zeroes the joint velocities, because `initialize_physics` keeps the last ones (up to ±10 rad/s at the
   first reset of a process) and with armature they carried the arm 0.16 rad away from HOME in the first control step.
-- **The ViperX 300 S's articulation solver runs 4 position and 0 velocity iterations (TGS); the SO-101's runs PhysX's defaults
-  (32 and 1).** Neither importer applies `PhysxArticulationAPI`, so the counts are PhysX's schema defaults unless authored:
+- **Both arms run PhysX's default articulation solver counts (32 position, 1 velocity), and `reset()` zeroes the link
+  velocities.** Neither importer applies `PhysxArticulationAPI`, so the counts are PhysX's schema defaults unless authored:
   `IsaacEnvConfig.articulation_position_iterations` and `articulation_velocity_iterations` author them (`None` leaves PhysX's
-  default, which is how to run the ViperX 300 S beside the matched setting), and `reset()` zeroes the link velocities that Isaac
-  Sim writes back to the stage from uninitialised memory (hundreds of rad/s, different in every process) before the next
-  initialisation. With the defaults the ViperX 300 S's waist (and its elbow and wrist angle) settles off its command with nothing
-  moving, by an offset that grows as 1/dt^2: 0.0013 rad at 60 Hz, 0.023 at 250, 0.088 at 500 and 0.12 at 600 Hz. The counts came
-  from a sweep judged by criteria written before it, not by agreement with another engine: of 0, 1 and 4 velocity iterations
-  only 0 removes the offset (0.00, 0.12 and 0.28 rad at 32 position iterations), PGS removes it too, and of the position counts
-  tried with 0 velocity iterations only 4 passed every criterion (8 and 16 lift the cube of seed 900 late, step 151 and 162
-  against 90, and 12 lets the cube of seed 0 slip 35 mm in `test_held_cube[viperx300s-isaac]`). With 4 the ViperX 300 S holds HOME
-  within 3.9 mrad at 600 Hz and its picks lift at step 88 to 90, but its held-cube test still fails there, so the pin stays.
-  **Known about the offset:** it needs a contact between the robot and the static surface it stands on and a TGS velocity
-  iteration: switching off the table's collider removes it (0.12 to 0.0000 rad), switching off the cube's does nothing, and a
-  ViperX without a table, a clean six-joint chain of the same gains in an empty PhysX scene, and PGS show no offset. It is not the
-  drive law (rewriting the target each step changes nothing), the armature, gravity, the articulation's self-collision flag or the
-  garbage velocities. **Not known:** why that contact produces a constant force growing as 1/dt^2 (the velocity PhysX reports
-  for the waist times dt is the same 0.005 rad at 60 and at 600 Hz while its position does not move), whether filtering the
-  collision between the ViperX's base and its surface would remove it without changing the solver (not tried as a setting), and
-  whether another count between the ones swept would do as well. **The SO-101** runs the defaults: with its base collider off
-  (next bullet) the two settings differ little: the first observation is within 0.54 mrad of HOME at every
-  timestep under both, the resting cube and the held cube (creep at most 0.0002 mm) agree between them, and the free-motion gap
-  against MuJoCo's 1/600 s run is smaller with the defaults (0.48 against 0.64 mrad at 1/300 s, 0.36 against 0.49 at 1/600 s,
-  0.34 against 0.35 at 1/1200 s). The gap does not scale as 1/dt^2 (a factor of 1.3 and 1.4 per halving of the timestep with 4
-  and 0 iterations). The effect of the settings on a robot that touches more than its base is not measured.
+  default), and `reset()` zeroes the link velocities that Isaac Sim writes back to the stage from uninitialised memory (hundreds of
+  rad/s, different in every process) before the next initialisation. With the welded contacts filtered (the bullet above) the counts
+  make no difference on the probes measured: the ViperX 300 S holds HOME and lifts at step 88 to 89 under 32 and 1 and under 4 and 0 at
+  600 Hz. With the switch off the counts decide how large the offset is: the ViperX 300 S's waist settles off its command, with
+  nothing moving, by 0.0013 rad at 60 Hz, 0.023 at 250, 0.088 at 500 and 0.12 at 600 Hz under the defaults (about 1/dt^2) and by
+  3.9 mrad at 600 Hz under 4 and 0. Of 0, 1 and 4 velocity iterations only 0 removes that offset (0.00, 0.12 and 0.28 rad at 32
+  position iterations), PGS removes it too, and a ViperX without a table, a clean six-joint chain of the same gains in an empty
+  PhysX scene, and switching off the table's collider show none; it is not the drive law, the armature, gravity, the articulation's
+  self-collision flag or the garbage velocities. **The SO-101**: with its base collider off (below) the first observation is within
+  0.54 mrad of HOME at every timestep under both settings, the resting cube and the held cube (creep at most 0.0002 mm) agree
+  between them, and the free-motion gap against MuJoCo's 1/600 s run is smaller with the defaults (0.48 against 0.64 mrad at 1/300 s,
+  0.36 against 0.49 at 1/600 s, 0.34 against 0.35 at 1/1200 s); it does not scale as 1/dt^2 (a factor of 1.3 and 1.4 per halving of
+  the timestep with 4 and 0). The effect of the settings on a robot that touches more than its base is not measured.
 - **Isaac Sim's SO-101 has no collider where the MJCF has none, and a switch turns it off.** The URDF importer gives every link a
   collision mesh. The SO-101's MJCF makes the four meshes of its base visual only (`contype` and `conaffinity` 0), so in MuJoCo
   the base touches nothing; in Isaac Sim they pressed into the floor (the base mesh reaches 2.498 mm below it at the pose the
@@ -182,8 +187,7 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   collide in the MJCF the env simulates (read at runtime, no list typed in; the visual mesh, masses, inertias and centres of mass
   are untouched), and `IsaacEnvConfig.apply_mjcf_collision` (default `True`, SO-101 only) turns it off, which is the engine
   default. The ViperX 300 S has no such switch because its MJCF has a colliding base geom (`contype` and `conaffinity` 1): the one
-  collider Isaac Sim gives its base is the MJCF's; its base sits within 0.1 mm of its pose all the same, but it is not fixed-base
-  either and what holds it is not measured. Effect on the SO-101 at 1/600 s, collider off against on: the base stays within
+  collider Isaac Sim gives its base is the MJCF's, and the contacts of that base are the welded contacts of the bullet above. Effect on the SO-101 at 1/600 s, collider off against on: the base stays within
   0.0001 mm of its pose (the model probe's base position difference goes from 2.50 to 0.00015 mm); the arm's distance from HOME
   10 substeps after the start falls from 16.3 to 0.56 mrad and the first observation after a reset from 0.857 to 0.533 mrad; the
   pooled free-motion RMS against MuJoCo goes from 0.468 to 0.491 mrad, which is not better; the resting cube stays 0.1256 mm
@@ -198,12 +202,12 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   hold the cube when the "rise" is added in a diagnostic run.
 - **Reproducing Study 01 on Isaac Sim.** Study 01's Isaac Sim numbers were taken with the other engines at a 2 ms timestep (the
   research manifests still set `timestep: 0.002`), Isaac Sim at 60 Hz, GPU dynamics, no joint model, the importer's colliders
-  and PhysX's default solver, so the defaults above do not reproduce them. SO-101: `physics_hz` 60, `apply_mjcf_joint_model`
-  false and `apply_mjcf_collision` false give the step, the engine-default joints and the importer's colliders (its solver is
-  already PhysX's default). ViperX 300 S: its 60 Hz pin already holds; `articulation_position_iterations` and
-  `articulation_velocity_iterations` set to `None` and `apply_mjcf_joint_model` false give PhysX's default solver and the
-  engine-default joints. Not reproducible: GPU dynamics (not a setting) and the uninitialised start velocities
-  (their zeroing at reset has no switch).
+  and PhysX's default solver, so the defaults above do not reproduce them. At the `study-01` tag of this repository the SO-101
+  and the ViperX 300 S ran 60 Hz (`IsaacEnvConfig.physics_hz`), authored no solver counts, applied no joint model and kept the
+  importer's colliders and contacts. SO-101: `physics_hz` 60, `apply_mjcf_joint_model` false and `apply_mjcf_collision` false
+  (its solver is already PhysX's default, and `filter_world_welded_contacts` changes nothing for it). ViperX 300 S: `physics_hz` 60,
+  `apply_mjcf_joint_model` false and `filter_world_welded_contacts` false (its solver is already PhysX's default). Not
+  reproducible: GPU dynamics (not a setting) and the uninitialised start velocities (their zeroing at reset has no switch).
 
 ## E. One `Host`, the web viewer is the only viewer, record and replay through the data path
 

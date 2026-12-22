@@ -99,9 +99,8 @@ What this is not, so results are not over-read:
   in the front and `video` views, from its own state and, with `--render isaac`, from MuJoCo's or
   Newton's. The scripted expert is
   MuJoCo-only (it runs on Newton, and Isaac draws its episodes), so the research pick and place has not
-  been run on Isaac physics for this arm. At the pinned 60 Hz core's scripted planner grasps, lifts and holds the cube
-  there (`tests/core/acceptance/test_held_cube.py`: the cube moves 0.00 mm in 60 s); at 600 Hz seed 0 fails
-  ([decision D](DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine)).
+  been run on Isaac physics for this arm. Core's scripted planner grasps, lifts and holds the cube there at the shared
+  1/600 s (`tests/core/acceptance/test_held_cube.py`: the cube moves 0.03 mm at most in 60 s).
   The importer does not read the position actuators' `kp`, so the drive gains in
   `robots/viperx300s/description.yaml` are transcribed from the MJCF; PhysX has no equality constraint,
   so the environment drives both fingers itself.
