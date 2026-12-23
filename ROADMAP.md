@@ -10,7 +10,7 @@ Simulation only for now; no hardware work is planned.
 
 In order:
 
-- [ ] SO-101 pick-and-place agreement on all four engines: the scripted pick leaves the cube released and upright on the pad,
+- [x] SO-101 pick-and-place agreement on all four engines: the scripted pick leaves the cube released and upright on the pad,
       checked on test seeds that chose no setting.
 - [ ] Each robot's benchmark under both engine defaults and matched settings, and the same choice of settings in
       `run_sim.py` and `eval_policy.py` (only `scripts/agreement_report.py` has it today).
@@ -21,8 +21,9 @@ In order:
 - [ ] Rendered-image agreement between the renderers, including that the SO-101's fingertip pads show in no camera image.
 - [ ] A sliding probe (a pushed cube), then Push-T on MuJoCo and one other engine, then on the remaining engines.
 
-`scripts/agreement_report.py` measures the model, free motion, a resting cube and a held cube. The task outcome, sliding
-contact and the rendered image are the levels still open above.
+`scripts/agreement_report.py` measures the model, free motion, a resting cube and a held cube. The task outcome is measured
+for the SO-101's pick-and-place only ([BENCHMARK.md](docs/BENCHMARK.md#pick-and-place-on-unused-seeds)); sliding contact and
+the rendered image are still open above.
 
 A robot is supported when it runs on all four engines, its `demo` policy passes pick-and-place on each, and
 [BENCHMARK.md](docs/BENCHMARK.md) records its agreement under engine defaults and matched settings, with the engine versions
@@ -40,7 +41,7 @@ A task joins the framework with its agreement check on every engine ([DECISIONS.
 ## Simulation engines
 
 - [x] MuJoCo as the default engine.
-- [x] Isaac Sim as an optional peer engine (local RTX GPU, never installed by CI); the pick-and-place agreement with MuJoCo is still open under Next.
+- [x] Isaac Sim as an optional peer engine (local RTX GPU, never installed by CI); the SO-101 places the cube on every unused test seed, as on MuJoCo ([BENCHMARK.md](docs/BENCHMARK.md#pick-and-place-on-unused-seeds)).
 - [x] Newton as a third engine, and a renderer chosen apart from the physics (`--sim`, `--render`).
 - [x] Genesis World as an optional fourth engine and renderer, for the SO-101 and the ViperX 300 S on single-cube scenes.
 

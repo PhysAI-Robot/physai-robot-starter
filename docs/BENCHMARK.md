@@ -100,7 +100,7 @@ The two runs of each probe agree on every engine (the largest difference is 0.00
   penetration, which each engine settles differently.
 - **Held cube**: how far the cube creeps in the gripper over 30 s of holding after a scripted lift; it should not creep.
 
-Not covered: sliding contact (a pushed cube), the task outcome and the rendered image. In the same runs, on seeds 0-2, Newton
+Not covered by the report: sliding contact (a pushed cube), the rendered image and the task outcome ([below](#pick-and-place-on-unused-seeds)). In the same runs, on seeds 0-2, Newton
 lifts the cube at the same step as MuJoCo (steps 194, 208 and 189), Genesis at most 1 step earlier and Isaac Sim 3 steps
 earlier. The scripted pick keeps the jaws off the cube ([DECISIONS.md](DECISIONS.md), J), so these rows do not show how the
 engines differ when a jaw lands on it (D).
@@ -124,3 +124,20 @@ joint (the elbow: 10.27 mrad RMS, 19.27 mrad at most); its cause is not known. N
 (step 130 or 131) and Isaac Sim 5 or 6 steps earlier (step 125), on seeds 0-2. MuJoCo's held-cube creep on this arm was
 0.380 mm on MuJoCo 3.12.0 and is 0.002 mm on 4.1.0; the cause of the
 change is not known.
+
+## Pick and place on unused seeds
+
+The SO-101's scripted pick and place (`demo` policy, `so101_single_cube_fixed_place`) on test seeds 10000-10099, which chose
+no setting: 100 episodes per engine, one run each, with the repository's default settings (matched to MuJoCo's, not the engines'
+own defaults), no camera rendered, measured 2026-12-24 on the engine versions above. Each episode is read after the whole plan
+and 1 s of rest, by the task's success rule ([DECISIONS.md](DECISIONS.md), J).
+
+| SO-101 | MuJoCo | Newton | Genesis | Isaac Sim |
+| --- | ---: | ---: | ---: | ---: |
+| Placed | 100/100 | 100/100 | 100/100 | 100/100 |
+| Distance to the pad's centre, median / largest (mm) | 0.43 / 1.44 | 0.80 / 1.45 | 0.42 / 1.01 | 2.47 / 6.29 |
+| Tilt, largest (degrees) | 0.00 | 0.00 | 0.02 | 0.00 |
+| Final position against MuJoCo, same seed, median / largest (mm) | reference | 0.81 / 1.11 | 0.63 / 1.39 | 2.34 / 6.47 |
+
+This is the scripted pick on one robot and one fixed target; it says nothing about a learned policy or a camera image. Results
+with each engine's own default settings are not measured.
