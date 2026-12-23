@@ -206,7 +206,9 @@ combination fails during composition.
 
 `Policy`, `PlanRunner` and task code depend on these ports, never on simulator types.
 `SO101Env` is a robot-owned backend and creates no task; `TaskRuntime` wraps a robot port with
-a registered task and owns reset, metrics, reward, success hold and termination.
+a registered task and owns reset, metrics, reward, success hold and termination. A task reads how the cube lies and how near
+the robot is (`cube_up`, `robot_cube_distance`) from the port; the envs work both out from the joint state with MuJoCo's
+geometry, the same way on every engine.
 `physai.policy.replay.VLAPolicy` (chunked-action shape) stays in core because the model-free
 `ReplayPolicy` needs it; checkpoint-backed subclasses (`LeRobotPolicy`) belong to plugins.
 `create_runtime` validates the task's required capabilities against the `RobotSpec`, resolves
@@ -366,7 +368,7 @@ rechecking pad geometry, joint limits, contact behavior and reachable area.
 - `Host` branches on single-robot versus shared world in about a dozen places, because only a
   single robot runs a policy, records or plays back; shared-world sessions run no tasks or
   policies yet.
-- Isaac is single-cube and observation-only ([DECISIONS.md D](DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine));
+- Isaac is single-cube ([DECISIONS.md D](DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine));
   a manifest combining `simulator: isaac` with an unsupported feature is rejected at load.
   Data-collection scripts built on the session take no `--sim`.
 - Newton and Genesis take no `domain_randomization`, and Genesis is checked on single-cube scenes only

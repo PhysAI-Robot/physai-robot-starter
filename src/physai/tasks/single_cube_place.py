@@ -13,6 +13,8 @@ class SingleCubePlaceBackend(Protocol):
     """Minimal geometry state required by pick-and-place evaluation."""
 
     cube_pos: np.ndarray
+    cube_up: np.ndarray  # world direction of the cube's own up axis
+    robot_cube_distance: float  # metres to the nearest robot geom, from MuJoCo geometry
     target_pos: np.ndarray
     ee_pos: np.ndarray
     table_top: float
@@ -21,6 +23,10 @@ class SingleCubePlaceBackend(Protocol):
 
 # Horizontal cube-to-target distance, in metres, that counts as placed.
 DEFAULT_SUCCESS_XY_TOL = 0.04
+# A placed cube stands on the face it started on (a turn about the vertical does not count)
+MAX_TILT_DEG = 15.0
+# and has been let go: nothing of the robot is this close to it, in metres.
+RELEASE_CLEARANCE = 0.0005
 
 
 class SingleCubePlaceTask(Task):
@@ -37,8 +43,13 @@ class SingleCubePlaceTask(Task):
         ee = np.asarray(backend.ee_pos)
         table_top = backend.table_top
         cube_half = backend.cube_half
+        up = np.asarray(backend.cube_up)
+        tilt = float(np.degrees(np.arccos(np.clip(up[2], -1.0, 1.0))))
+        clearance = float(backend.robot_cube_distance)
         return {
             "cube_pos": cube,
+            "cube_tilt_deg": tilt,
+            "robot_cube_distance": clearance,
             "target_pos": target,
             "ee_pos": ee,
             "dist_ee_cube": float(np.linalg.norm(ee - cube)),
@@ -48,6 +59,8 @@ class SingleCubePlaceTask(Task):
             "at_target": bool(
                 np.linalg.norm(cube[:2] - target[:2]) < self.success_xy_tol
                 and abs(cube[2] - (table_top + cube_half)) < 0.02
+                and tilt <= MAX_TILT_DEG
+                and clearance > RELEASE_CLEARANCE
             ),
         }
 

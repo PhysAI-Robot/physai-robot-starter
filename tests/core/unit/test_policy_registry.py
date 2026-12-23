@@ -65,7 +65,9 @@ def test_traits_come_from_the_registration_generic_or_robot_owned():
         "newton",
         "genesis",
     )
-    assert policy_traits("demo", "so101") == PolicyTraits()
+    assert policy_traits("demo", "so101") == PolicyTraits(
+        simulators=("mujoco", "isaac")
+    )
     with pytest.raises(ValueError, match="unknown policy"):
         policy_traits("demo")  # robot-owned: needs the robot to resolve
 

@@ -286,7 +286,13 @@ def _load_builtins() -> None:
     if ("so101", "demo") not in _POLICY_FACTORIES:
         from .so101.demo_policy import make_demo_policy
 
-        register_robot_policy("so101", "demo", make_demo_policy)
+        register_robot_policy(
+            "so101",
+            "demo",
+            make_demo_policy,
+            # Newton and Genesis come with "mujoco" (PolicyTraits.runs_on).
+            traits=PolicyTraits(simulators=("mujoco", "isaac")),
+        )
     if "so101" not in _ROBOTS:
         from .so101.factory import make_so101, so101_env_config
         from .so101.jog import so101_jog_resolver

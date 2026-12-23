@@ -41,7 +41,7 @@ from ...sim.mujoco.scenes import (
     SingleCubePlaceSceneConfig,
 )
 from ..cube_start import CubeStart
-from ..layout import create_layout
+from ..layout import CubeGeometry, create_layout
 from .contracts import (
     ALL_JOINT_NAMES,
     ARM_JOINT_NAMES,
@@ -134,7 +134,7 @@ class EnvConfig:
     cube_start: str | None = None
 
 
-class ViperX300SEnv(MuJoCoSimulationCore):
+class ViperX300SEnv(CubeGeometry, MuJoCoSimulationCore):
     """ViperX 300 S embodiment environment for registered task scenes."""
 
     def __init__(self, cfg: EnvConfig | None = None) -> None:

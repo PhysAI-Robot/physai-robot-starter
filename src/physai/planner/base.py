@@ -315,6 +315,11 @@ class ScriptedPlanner(Planner):
                     target_description="target pad",
                     gripper=self.GRIP_OPEN,
                 ),
+                SubGoal.from_xyz(  # straight back up, open, clear of the cube
+                    "move_above",
+                    self.place_xyz + np.array([0, 0, 0.055]),
+                    gripper=self.GRIP_OPEN,
+                ),
             ],
         )
 
@@ -324,6 +329,9 @@ class ScriptedPlanner(Planner):
         """The same plan at the heights one arm's grasp needs (see `pick_place_steps`)."""
         steps = rise_steps(observation, self.pick_xyz, profile)
         steps += pick_place_steps(self.pick_xyz, self.place_xyz, profile)
+        # Back up over the pad with the jaws still open: a cube is put down once it is let go.
+        hover = raised(self.place_xyz, profile.place_hover_dz)
+        steps.append(("move_above", hover, "", profile.grip_open))
         return plan_from_steps(instruction, steps)
 
 

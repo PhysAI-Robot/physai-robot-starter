@@ -36,6 +36,7 @@ from ...sim.mujoco.scenes import (
     SingleCubePlaceSceneConfig,
 )
 from ..cube_start import CubeStart
+from ..layout import CubeGeometry
 from .contracts import (
     ALL_JOINT_NAMES,
     ARM_JOINT_NAMES,
@@ -116,7 +117,7 @@ class EnvConfig:
     cube_start: str | None = None
 
 
-class SO101Env(MuJoCoSimulationCore):
+class SO101Env(CubeGeometry, MuJoCoSimulationCore):
     """SO-101 embodiment environment for registered task scenes."""
 
     def __init__(self, cfg: EnvConfig | None = None) -> None:

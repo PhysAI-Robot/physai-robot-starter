@@ -193,7 +193,7 @@ finally:
   engine: [decision D](docs/DECISIONS.md#d-isaac-sim-is-an-optional-peer-engine) (Isaac Sim) and
   [decision I](docs/DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics).
 - **Isaac Sim** (optional, local RTX GPU): set `OMNI_KIT_ACCEPT_EULA=YES` yourself, then add `--sim isaac` to `run_sim.py` or
-  `eval_policy.py` (observation-only policies, single-cube scene). With Isaac Sim installed,
+  `eval_policy.py` (`demo`, `constant`, `lerobot` and plugin policies that declare Isaac Sim; single-cube scene). With Isaac Sim installed,
   `fetch_assets.py --robot <robot>` also imports the robot into USD (`assets/<robot>/usd/`); a run stops with the command
   to rerun if that USD is missing or was written by another Isaac Sim version (`--force` rewrites it), so fetch again
   after installing or upgrading `isaacsim`. The packages are large, and `uv` gives up on a download after 30 s by

@@ -94,6 +94,56 @@ def draw_target_xy(
     )
 
 
+# `robot_cube_distance` stops looking here: everything further reads as this.
+CUBE_DISTANCE_LIMIT = 0.01
+
+
+class CubeGeometry:
+    """How the task's cube lies and how near the robot is to it, for an env with a MuJoCo model.
+
+    Worked out with MuJoCo's geometry from `data.qpos` alone, never from the contacts of the
+    engine that steps, so every engine reports the same thing for the same state. The env
+    provides `model`, `data`, `kin` and `cube_geom_id`.
+    """
+
+    _cube_scratch: tuple[mujoco.MjData, list[int]] | None = None
+
+    def _cube_kinematics(self) -> tuple[mujoco.MjData, list[int]]:
+        """A copy of the state with its geom poses brought up to date, and the robot's geoms."""
+        model = self.model
+        if self._cube_scratch is None:
+            root = model.body_rootid[model.site_bodyid[self.kin.site_id]]
+            robot = [
+                g
+                for g in range(model.ngeom)
+                if model.body_rootid[model.geom_bodyid[g]] == root
+                and (model.geom_contype[g] or model.geom_conaffinity[g])
+            ]
+            self._cube_scratch = (mujoco.MjData(model), robot)
+        scratch, robot = self._cube_scratch
+        scratch.qpos[:] = self.data.qpos
+        mujoco.mj_kinematics(model, scratch)
+        return scratch, robot
+
+    @property
+    def cube_up(self) -> np.ndarray:
+        """The world direction of the cube's own up axis."""
+        scratch, _ = self._cube_kinematics()
+        return scratch.geom_xmat[self.cube_geom_id].reshape(3, 3)[:, 2].copy()
+
+    @property
+    def robot_cube_distance(self) -> float:
+        """Metres from the cube to the nearest colliding geom of the robot, up to the limit."""
+        scratch, robot = self._cube_kinematics()
+        cube = self.cube_geom_id
+        return min(
+            mujoco.mj_geomDistance(
+                self.model, scratch, geom, cube, CUBE_DISTANCE_LIMIT, None
+            )
+            for geom in robot
+        )
+
+
 class ObjectLayout(ABC):
     """Places a scene's cubes and target pad, and reports the cubes' state."""
 

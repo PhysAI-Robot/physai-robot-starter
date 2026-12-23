@@ -165,12 +165,6 @@ def main(argv: list[str] | None = None) -> int:
 
 def run_episodes(args: argparse.Namespace, manifest: SessionManifest) -> int:
     if manifest.policy_for(manifest.robots[0]) == "idle":
-        if manifest.simulator == "isaac":
-            raise SystemExit(
-                f"--policy is required for simulator {manifest.simulator!r}: the "
-                f"default headless policy ({default_headless_policy(manifest.robots[0].robot)!r}) needs "
-                "MuJoCo-only kinematics (ArmKinematics)"
-            )
         manifest = with_overrides(
             manifest, policy=default_headless_policy(manifest.robots[0].robot)
         )

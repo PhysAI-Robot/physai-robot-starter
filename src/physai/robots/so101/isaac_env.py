@@ -63,6 +63,7 @@ from ...sim.mujoco.scenes.common import DEFAULT_TIMESTEP
 from ...sim.workspace import FRONT_CAMERA_FOVY_DEG, VIDEO_CAMERA, CubeSpec
 from ..base import RobotSpec, RobotTrainingContract
 from ..description import RobotDescription, load_robot_description
+from ..layout import CubeGeometry
 from .contracts import (
     ALL_JOINT_NAMES,
     ARM_JOINT_NAMES,
@@ -192,7 +193,7 @@ class IsaacEnvConfig:
         self.cameras = tuple(self.cameras)
 
 
-class SO101IsaacEnv:
+class SO101IsaacEnv(CubeGeometry):
     """SO-101 embodiment environment backed by Isaac Sim's PhysX/Newton solver."""
 
     def __init__(self, cfg: IsaacEnvConfig | None = None) -> None:
@@ -395,6 +396,16 @@ class SO101IsaacEnv:
                 "this SO101IsaacEnv has no cube (its scene places none)"
             )
         return cubes[0]
+
+    @property
+    def cube_geom_id(self) -> int:
+        """The cube's collision geom in the MuJoCo mirror."""
+        return mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "cube_geom")
+
+    @property
+    def cube_positions(self) -> dict[str, np.ndarray]:
+        """Coloured cubes by name: none in a single-cube scene, as on MuJoCo."""
+        return {}
 
     @property
     def cube_pos(self) -> np.ndarray:

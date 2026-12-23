@@ -45,7 +45,7 @@ uv run python scripts/show_ros2_contract.py    # prints every shared endpoint
 the camera renderer (default: Isaac for Isaac physics, MuJoCo otherwise); every pairing runs the same manifest,
 for example `uv run python scripts/run_sim.py --sim newton --render isaac --policy demo --video`
 ([decision I](DECISIONS.md#i-four-engines-and-the-renderer-is-chosen-apart-from-the-physics)).
-`demo` runs on MuJoCo, Newton and Genesis; on Isaac use an observation-only policy such as `constant`.
+`demo` runs on all four engines.
 Newton is installed by `uv sync`, Genesis by `uv sync --extra genesis`; both need a GPU and compile kernels
 on first use (a few minutes the first time, cached after). Validate with
 `uv run python -m pytest tests/core/acceptance/so101/test_newton_env.py -q` and

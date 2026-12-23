@@ -19,13 +19,14 @@ def _steps(plan):
     ]
 
 
-def test_without_a_profile_the_plan_is_the_four_step_default():
+def test_without_a_profile_the_plan_is_the_five_step_default():
     steps = _steps(_plan())
     assert [skill for skill, _, _ in steps] == [
         "move_above",
         "grasp",
         "move_above",
         "release",
+        "move_above",
     ]
     assert steps[1][1] == list(PICK)
 
@@ -41,6 +42,7 @@ def test_the_so101_profile_descends_open_with_the_wrist_top_down():
         "move_above",
         "move_above",
         "release",
+        "move_above",
     ]
     assert [g.gripper for g in plan.subgoals][:3] == [
         p.grip_open,
@@ -62,6 +64,7 @@ def test_the_viperx300s_profile_descends_open_lifts_and_holds_the_pinch_above_th
         "move_above",
         "move_above",
         "release",
+        "move_above",
     ]
     grips = [g.gripper for g in plan.subgoals]
     assert grips == [
@@ -72,6 +75,7 @@ def test_the_viperx300s_profile_descends_open_lifts_and_holds_the_pinch_above_th
         p.grip_hold,
         p.grip_hold,
         p.grip_open,
+        p.grip_open,
     ]
     z = [g.waypoint.pose.position.as_array()[2] for g in plan.subgoals]
     assert np.isclose(z[2], PICK[2] + p.grasp_dz)  # the grasp
@@ -80,6 +84,7 @@ def test_the_viperx300s_profile_descends_open_lifts_and_holds_the_pinch_above_th
     assert np.isclose(z[3], z[2] + p.carry)
     assert np.isclose(z[5], PLACE[2] + p.release_dz)  # lowered, still holding
     assert np.isclose(z[6], z[5])  # then opened
+    assert np.isclose(z[7], PLACE[2] + p.place_hover_dz)  # and backed up, open
 
 
 @pytest.mark.parametrize("xy", [(0.22, 0.12), (0.20, 0.0), (0.0, 0.2), (0.15, -0.14)])
