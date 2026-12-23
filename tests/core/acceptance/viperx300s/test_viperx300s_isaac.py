@@ -134,3 +134,29 @@ def test_the_base_stays_on_its_pose_and_touches_neither_the_table_nor_the_floor(
         assert 2e3 * np.linalg.norm(quat[1:]) < MAX_TILT_MRAD, (substeps, quat)
         points = np.asarray(contacts.get_contact_data(dt)[4])[0]
         assert points.tolist() == [0, 0], (substeps, points)
+
+
+def test_ee_pose_is_the_mujoco_envs_for_the_same_joints(env):
+    """Same forward kinematics, frame and header as the MuJoCo env, and on the gripper link the stage holds."""
+    import numpy as np
+
+    from physai.robots.viperx300s.mujoco_env import EnvConfig, ViperX300SEnv
+    from tests.core.support.isaac_ee_pose import assert_ee_pose_matches
+
+    reference = ViperX300SEnv(EnvConfig(render=False))
+    try:
+        offsets = [np.zeros(6), np.array([0.4, 0.3, -0.3, 0.5, 0.3, 0.5])]
+        offsets.append(np.array([-0.6, 0.2, -0.4, -0.5, -0.2, -1.0]))
+        assert_ee_pose_matches(env, reference, offsets)
+    finally:
+        reference.close()
+
+
+def test_the_cube_starts_where_it_does_on_mujoco(env):
+    from tests.core.support.isaac_reset_pose import assert_cube_starts_as_on_mujoco
+
+    assert_cube_starts_as_on_mujoco(
+        env,
+        str(REPO_ROOT / "configs/manifests/viperx300s_single_cube_fixed_place.yaml"),
+        (0, 900),
+    )

@@ -346,6 +346,7 @@ class ViperX300SIsaacEnv(SO101IsaacEnv):
         # One control step at HOME so the first images are fresh (see the SO-101 env).
         self.core.step_simulation()
         self.core.step_count = 0
+        self._place_cube()  # see the SO-101 env
         return self.observe()
 
     def _joint_state(self) -> JointState:

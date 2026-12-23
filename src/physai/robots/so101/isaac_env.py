@@ -538,9 +538,9 @@ class SO101IsaacEnv:
             joint_names=ALL_JOINT_NAMES,
             action_joint_names=ARM_JOINT_NAMES,
             action_modes=("joint_position",),
-            observation_modalities=("state", "images")
+            observation_modalities=("state", "images", "ee_pose")
             if self.cfg.cameras
-            else ("state",),
+            else ("state", "ee_pose"),
             capabilities=("joint_position", "arm_kinematics", "gripper")
             + (("images",) if self.cfg.cameras else ()),
             # From the kinematics model (float64), like MuJoCo's spec and the
@@ -607,6 +607,8 @@ class SO101IsaacEnv:
         # Hold at HOME for one control step so the first observation is fresh.
         self.core.step_simulation()
         self.core.step_count = 0
+        # The step let the cube fall; MuJoCo's reset leaves it where it was placed.
+        self._place_cube()
         return self.observe()
 
     def _shift_cameras(self) -> None:
@@ -666,13 +668,20 @@ class SO101IsaacEnv:
         position = list(self._cube_spec().position)
         if self.cfg.randomize_cube:
             position[:2] = draw_cube_xy(self.rng, self.cfg)
+        self._cube_spawn = position
+        self._place_cube()
+        return position[0], position[1]
+
+    def _place_cube(self) -> None:
+        """The cube at this episode's starting pose (`_reset_cube`'s draw), at rest."""
+        if self._cube_path is None:
+            return
         self._cube_body.set_world_poses(
-            positions=[position], orientations=[[1.0, 0.0, 0.0, 0.0]]
+            positions=[self._cube_spawn], orientations=[[1.0, 0.0, 0.0, 0.0]]
         )
         self._cube_body.set_velocities(
             linear_velocities=[[0.0, 0.0, 0.0]], angular_velocities=[[0.0, 0.0, 0.0]]
         )
-        return position[0], position[1]
 
     def _joint_state(self) -> JointState:
         positions = np.asarray(self.articulation.get_dof_positions())[0]
@@ -850,6 +859,7 @@ class SO101IsaacEnv:
         return Observation(
             joint_state=joint_state,
             images=images,
+            ee_pose=self.kin.fk(self.data),  # the mirror `_sync_mirror` just posed
             step=self.step_count,
             sim_time=self.step_count * self.core.control_dt,
         )

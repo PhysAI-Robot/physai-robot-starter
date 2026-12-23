@@ -85,3 +85,10 @@ def test_the_base_stays_on_its_pose_10_and_100_substeps_after_a_reset(env):
         tilt_mrad = 2e3 * float(np.linalg.norm(np.asarray(orientation)[0][1:]))
         assert abs(z_mm) < MAX_Z_MM, (substeps, z_mm)
         assert tilt_mrad < MAX_TILT_MRAD, (substeps, tilt_mrad)
+
+
+def test_the_cube_starts_where_it_does_on_mujoco(env):
+    """The cube is placed 2 mm above rest, and reset()'s settling step would let it fall before the first observation."""
+    from tests.core.support.isaac_reset_pose import assert_cube_starts_as_on_mujoco
+
+    assert_cube_starts_as_on_mujoco(env, MANIFEST, (0, 900))

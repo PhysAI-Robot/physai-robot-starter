@@ -123,7 +123,7 @@ class _EpisodeTrace(EpisodeObserver):
             p = observation.ee_pose.pose.position
             self._ee.append((p.x, p.y, p.z))
             return
-        # an engine that sends no ee_pose (Isaac Sim): forward kinematics of the arm joints the
+        # an engine that sends no ee_pose: forward kinematics of the arm joints the
         # policy saw, with the robot's MuJoCo kinematic model, so "moved" means the same everywhere
         kin = getattr(self._robot, "kin", None)
         if kin is None or observation.joint_state is None:

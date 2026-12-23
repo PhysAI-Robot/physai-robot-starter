@@ -115,7 +115,7 @@ def test_cube_start_needs_an_existing_file(monkeypatch, tmp_path):
 
 
 def test_episode_trace_falls_back_to_forward_kinematics_without_an_ee_pose():
-    """An engine that sends no ee_pose (Isaac Sim) is traced from the joint angles, so first_move_step exists for it."""
+    """An engine that sends no ee_pose is traced from the joint angles, so first_move_step exists for it."""
     import mujoco
     import numpy as np
 

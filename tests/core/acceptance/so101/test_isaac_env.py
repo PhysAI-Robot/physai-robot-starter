@@ -159,3 +159,19 @@ def test_the_first_observation_after_a_reset_is_at_home(env):
         position = np.asarray(env.reset(seed=seed).joint_state.position)
         assert np.abs(position[:5] - HOME_QPOS).max() < 1e-3
         assert abs(position[5] - env.gripper_to_joint(1.0)) < 1e-3
+
+
+def test_ee_pose_is_the_mujoco_envs_for_the_same_joints(env):
+    """Same forward kinematics, frame and header as `SO101Env`, and on the gripper link the stage holds."""
+    import numpy as np
+
+    from physai.robots.so101.mujoco_env import EnvConfig, SO101Env
+    from tests.core.support.isaac_ee_pose import assert_ee_pose_matches
+
+    reference = SO101Env(EnvConfig(render=False))
+    try:
+        offsets = [np.zeros(5), np.array([0.4, 0.3, -0.3, 0.2, 0.5])]
+        offsets.append(np.array([-0.6, 0.5, -0.5, -0.3, -1.0]))
+        assert_ee_pose_matches(env, reference, offsets)
+    finally:
+        reference.close()
