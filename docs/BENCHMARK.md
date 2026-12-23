@@ -66,8 +66,9 @@ print timings; the numbers above were taken with wall-clock timers wrapped aroun
 - All four simulators take the same 20 substeps of 1/600 s per control step, but they do not do the same work:
   the solvers, contact models and renderers differ (path tracing, ray tracing, rasterization), so the
   times compare what each simulator costs in this project, not the cost of an identical computation.
-- Without cameras Isaac Sim's physics takes about 48 ms per control step (the agreement tables below). How that
-  splits between a cost per `SimulationManager.step()` call and the solve was not measured on 6.3.0.0.
+- Without cameras Isaac Sim's physics takes about 47 ms per control step on the SO-101 and 49 ms on the ViperX 300 S (the
+  agreement tables below). How that splits between a cost per `SimulationManager.step()` call and the solve was not measured
+  on 6.3.0.0.
 - This table is the SO-101; nothing in it is a ViperX 300 S number. The ViperX 300 S's agreement is measured below.
 
 ## Agreement between the engines
@@ -76,7 +77,7 @@ The SO-101 on each engine against MuJoCo, from `scripts/agreement_report.py` ([R
 condition "matched by model" ([DECISIONS.md](DECISIONS.md), J): every engine at 1/600 s with 20 substeps per 30 Hz control step
 (a control period of exactly 1/30 s); Isaac Sim with PhysX on the CPU, the MJCF joint model, no collider on the base and PhysX's
 default solver counts; Newton with the friction options of the robot's MuJoCo model. No camera is rendered, so these are not the
-table above. MuJoCo 4.1.0, Isaac Sim 6.3.0.0, Newton 1.9.0 and Genesis World 1.7.0, measured 2026-12-22 and 2026-12-23.
+table above. MuJoCo 4.1.0, Isaac Sim 6.3.0.0, Newton 1.9.0 and Genesis World 1.7.0, measured 2026-12-23.
 
 | Level | MuJoCo | Newton | Genesis | Isaac Sim |
 | --- | ---: | ---: | ---: | ---: |
@@ -84,10 +85,10 @@ table above. MuJoCo 4.1.0, Isaac Sim 6.3.0.0, Newton 1.9.0 and Genesis World 1.7
 | Free motion: pooled RMS against MuJoCo (mrad) | reference | 0.172 | 0.090 | 0.342 |
 | First observation: largest distance from HOME (mrad) | 0.000 | 0.000 | 0.000 | 0.533 |
 | Resting cube: dz against MuJoCo, mean of seeds 900-902 (mm) | reference | 0.000 | +0.0909 | +0.1256 |
-| Held cube: largest creep in 30 s, seeds 0-2 (mm) | 0.008 | 0.005 | 0.221 | 0.0001 |
-| Cost: physics per control step, no camera (ms) | 0.57 | 14.6 | 37.9 | 47.9 |
+| Held cube: largest creep in 30 s, seeds 0-2 (mm) | 0.006 | 0.004 | 0.009 | < 0.0001 |
+| Cost: physics per control step, no camera (ms) | 0.61 | 14.6 | 37.2 | 46.6 |
 
-The two runs of each probe agree on every engine (the largest difference is 0.004 mm, in a held cube's lowest height).
+The two runs of each probe agree on every engine (the largest difference is 0.005 mm, in a held cube's lowest height).
 
 - **Model**: the engine's forward kinematics, masses, joint limits, gains and camera poses read from the running model against
   MuJoCo's; the base pose is the one that shows whether the robot stands where it was authored.
@@ -99,10 +100,10 @@ The two runs of each probe agree on every engine (the largest difference is 0.00
   penetration, which each engine settles differently.
 - **Held cube**: how far the cube creeps in the gripper over 30 s of holding after a scripted lift; it should not creep.
 
-Not covered: sliding contact (a pushed cube), the task outcome and the rendered image. In the same runs Newton lifts the cube
-at the same step as MuJoCo and Genesis at most 4 steps earlier. Isaac Sim lifts it 54, 61 and 50 steps earlier on seeds 0-2,
-mostly because its observations carry no `ee_pose` ([DECISIONS.md](DECISIONS.md), D), so `lifted_at` is not a comparison
-between Isaac Sim and the others.
+Not covered: sliding contact (a pushed cube), the task outcome and the rendered image. In the same runs, on seeds 0-2, Newton
+lifts the cube at the same step as MuJoCo (steps 194, 208 and 189), Genesis at most 1 step earlier and Isaac Sim 3 steps
+earlier. The scripted pick keeps the jaws off the cube ([DECISIONS.md](DECISIONS.md), J), so these rows do not show how the
+engines differ when a jaw lands on it (D).
 
 The ViperX 300 S on MuJoCo, Newton and Isaac Sim, the same report and condition ("matched by model"), every engine at 1/600 s with
 20 substeps per 30 Hz control step; Newton with the friction options of the robot's MuJoCo model; Isaac Sim with PhysX on the CPU,
@@ -116,10 +117,10 @@ the MJCF joint model, PhysX's default solver counts and no contact between the b
 | First observation: largest distance from HOME (mrad) | 0.000 | 0.000 | not measured | 0.000 |
 | Resting cube: dz against MuJoCo, mean of seeds 900-902 (mm) | reference | +0.0001 | not measured | +0.2302 |
 | Held cube: largest creep in 30 s, seeds 0-2 (mm) | 0.002 | 0.140 | not measured | 0.021 |
-| Cost: physics per control step, no camera (ms) | 0.53 | 13.4 | not measured | 49.5 |
+| Cost: physics per control step, no camera (ms) | 0.52 | 13.4 | not measured | 49.3 |
 
 The levels mean what they do for the SO-101 above. Isaac Sim's free-motion gap is larger than the SO-101's and sits mostly in one
-joint (the elbow: 10.27 mrad RMS, 19.27 mrad at most); its cause is not known. Newton lifts the cube at the same step as MuJoCo;
-Isaac Sim lifts it 41 or 42 steps earlier (step 89 against 130 or 131) on seeds 0-2, so its `lifted_at` is not a comparison
-([DECISIONS.md](DECISIONS.md), D). MuJoCo's held-cube creep on this arm was 0.380 mm on MuJoCo 3.12.0 and is 0.002 mm on 4.1.0;
-the cause of the change is not known.
+joint (the elbow: 10.27 mrad RMS, 19.27 mrad at most); its cause is not known. Newton lifts the cube at the same step as MuJoCo
+(step 130 or 131) and Isaac Sim 5 or 6 steps earlier (step 125), on seeds 0-2. MuJoCo's held-cube creep on this arm was
+0.380 mm on MuJoCo 3.12.0 and is 0.002 mm on 4.1.0; the cause of the
+change is not known.

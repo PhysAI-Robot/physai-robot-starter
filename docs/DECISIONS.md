@@ -83,7 +83,7 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   and target positions come from `layout.draw_xy`, pinned by `golden_layouts.json`. Limits:
   single-cube scenes, no randomization beyond the cube and target spawn, a lighting scale and
   camera jitter, observation-only policies (`visual_servo`, `constant`, `lerobot`); web recording
-  and playback, `SharedWorld`, the ROS2 bridge and `ArmKinematics` stay MuJoCo-only. Isaac
+  and playback, `SharedWorld` and the ROS2 bridge stay MuJoCo-only. Isaac
   `--serve` runs the `Host` on the main thread (Isaac must stay on the thread that created
   `SimulationApp`) with uvicorn on a worker thread, and shows a display mirror refreshed from
   Isaac's joint and cube state.
@@ -170,13 +170,19 @@ Goal: evaluate a MuJoCo-tuned policy on a second engine to measure the sim-to-si
   the base on its pose and lowered the first observation after a reset from 0.857 to 0.533 mrad, and did not bring free motion
   closer to MuJoCo (0.468 to 0.491 mrad). **Not known:** why free motion does not come closer with the base clean, and why the
   arm keeps about 0.53 mrad off HOME after a reset (a sag of the drive under gravity is the candidate, not tested).
-- **Known gap: Isaac Sim's observations carry no `ee_pose`.** Neither the SO-101's nor the ViperX 300 S's Isaac Sim observation
-  fills `ee_pose`, so `ScriptedPlanner` drops its "rise" sub-goal there, and a lift on Isaac Sim starts earlier than on the other
-  engines (50 to 61 steps early on seeds 0-2; on 6.2.0.0, 46 to 55 of those steps came from this and the rest from the pads'
-  harder contact).
-  `lifted_at` on Isaac Sim is therefore not comparable with the other engines' until `ee_pose` is filled. The ViperX 300 S's
-  `RobotSpec` on Isaac Sim declares the `ee_pose` modality without filling it. **Not known:** why the SO-101's seed 1 did not
-  hold the cube when the "rise" was added in a diagnostic run on 6.2.0.0.
+- **Isaac Sim's observations carry `ee_pose`, and `reset()` leaves the cube where it was placed.** Both arms fill `ee_pose`
+  with the forward kinematics of their MuJoCo env, from the joint positions read from PhysX (within 0.002 mm of the gripper link
+  on the stage), so `ScriptedPlanner` plans the same sub-goals on all four engines. `reset()` runs one control step for the
+  renderer and then places the cube again, which had dropped 2 mm during that step.
+- **PhysX's contact is harder than MuJoCo's, and that difference stays.** Where the corner of a jaw lands on the cube's top face,
+  MuJoCo's soft contact lets it sink (about 2 mm on the SO-101) until the contact normal turns sideways and the jaw slides past;
+  PhysX holds the penetration to 0.06 mm, the normal stays vertical and the arm stalls on the cube. It is how the engine models
+  contact, not a value of the setup that failed to arrive: geometry, masses, sliding friction, gains and force limits read the
+  same on both, pads made compliant (3000 N/m) let Isaac Sim pass, and a stiffened contact stalled MuJoCo too. With an earlier
+  path of the scripted pick, over SO-101 seeds 900-999, a jaw touched the cube on the same 14 seeds on both engines, and the pick
+  failed on none on MuJoCo and on 10 on Isaac Sim (9 of them touching; the cause of the tenth is not known). The scripted pick
+  now stays clear of the cube ([J](#j-what-the-framework-guarantees-and-which-tasks-belong-in-it)), which avoids the case: a
+  policy or plan that lands a jaw on the cube can still stall on Isaac Sim and pass on MuJoCo. No contact is softened to hide it.
 - **Reproducing Study 01 on Isaac Sim.** Study 01's Isaac Sim numbers were taken on Isaac Sim 6.2.0.0, with the other engines at a 2 ms timestep (the
   research manifests still set `timestep: 0.002`), Isaac Sim at 60 Hz, GPU dynamics, no joint model, the importer's colliders
   and PhysX's default solver, so the defaults above do not reproduce them. At the `study-01` tag of this repository the SO-101
@@ -397,8 +403,19 @@ Goal: a comparison across engines is worth reading only if the episode is the sa
 - **Functional agreement, SO-101 single-cube pick and place with the core `demo` policy.** A seed counts as placed when the cube ends inside the target pad (horizontal distance below the task's success tolerance, `DEFAULT_SUCCESS_XY_TOL`), at table height, and with its starting up-axis within 15 degrees of vertical (a turn about the vertical axis does not count). Finer agreement is the difference in the final cube position between engines on the same seed, inside the pad, compared with each engine's own run-to-run noise. The tolerance for it is fixed from the first measurement and written here.
 - **Settings are matched once, then frozen, and the engine defaults are reported beside them.** Settings that follow from physics (a held cube must not creep, a static hold, kinematics) may be fitted on the setting-check seeds 900-999. A setting chosen to match another engine is recorded as such. The test seeds 10000-10099 (100 episodes per engine) are run after the settings are fixed and never change one. Every report gives both conditions, so the reader sees how much of the agreement comes from matching.
 - **What is matched is physics, measured by probes; the task outcome only verifies.** A setting is chosen so that a physical quantity agrees across engines: held-cube creep and grip force against friction, resting-cube height and penetration, the sliding distance of a pushed cube, free motion of the joints. These probes do not depend on a task, so one set serves every task. The task outcome (placed or not, the final cube position) is read on the test seeds after the settings are frozen and is never used to choose a setting; otherwise agreement on the outcome would hold by construction. A task adds a probe only when it uses a contact regime the existing probes do not cover (sliding, for pushing and sorting), and a regime without a probe is listed as not covered.
-- **Three conditions are reported, and each states what was set.** (1) Engine defaults. (2) Matched by model: values read from the same description for every engine (timestep, joint armature, friction and damping, device, solver iterations: PhysX's defaults, or counts chosen by stability criteria that do not look at another engine), nothing fitted. (3) Calibrated: parameters fitted to a physical probe, listed with their values and the probe used. The difference between (1) and (2) is the part of the gap that comes from setup, the difference between (2) and (3) is what fitting removes, and what is left after (3) is the engine's own behaviour. That remainder is reported as a residual and not tuned away (for example the height of a resting cube, which differs from MuJoCo's by up to about 0.13 mm at every timestep).
+- **Three conditions are reported, and each states what was set.** (1) Engine defaults. (2) Matched by model: values read from the same description for every engine (timestep, joint armature, friction and damping, device, solver iterations: PhysX's defaults, or counts chosen by stability criteria that do not look at another engine), nothing fitted. (3) Calibrated: parameters fitted to a physical probe, listed with their values and the probe used. The difference between (1) and (2) is the part of the gap that comes from setup, the difference between (2) and (3) is what fitting removes, and what is left after (3) is the engine's own behaviour. That remainder is reported as a residual and not tuned away (for example the height of the SO-101's resting cube, which differs from MuJoCo's by up to about 0.13 mm at every timestep).
 - **No engine is the reference for truth.** Settings are matched to MuJoCo's because the scenes were built there. Only physics itself (kinematics, a resting cube, free fall) gives an answer that does not depend on another engine.
 - **The grip is measured, not tuned to a common value.** For each engine, the lowest gripper force cap that holds the cube for 30 s and the highest that still carries it to the target are reported. An engine whose range is empty is a result.
 - **One command produces the report.** `scripts/agreement_report.py` ([README](../README.md#agreement-between-the-engines)) runs the probes above for one robot on the four engines under the three conditions and writes per level each engine's numbers against MuJoCo's, with the engine's own repeat beside every gap and the settings each run read back from its engine; a pair that does not share its timestep is flagged and never combined with the others. It only measures: it sets no value to make a number agree. The condition `calibrated` is reserved and reads "not run" until something is fitted; a calibrated run must record, beside each number, the parameter, its value and the probe it was fitted to. The sliding contact of a pushed cube has no probe yet and is listed as not covered.
+- **The scripted pick keeps the jaws off the cube, the same way on every engine.** The SO-101's top-down IK leaves the turn of
+  the jaws nearly free, and a few degrees off the cube's faces puts a corner in a jaw's path. So its `GraspProfile` asks for jaws
+  square to the base axes (every layout sets the cube square to them; a turned cube is not handled), the "rise" is aimed with the
+  pinch point, and `PlanRunner` starts that descent only once the joint command has arrived in full. The ViperX 300 S's plan has
+  none of the three. Over seeds 900-999, on all four engines and both arms, nothing touches the cube before the grasp and all 100
+  picks lift it (the closest SO-101 approach is 0.61 mm).
+- **Limit: in part of the spawn area the arm is within 0.5 mm of the cube.** On a 5 mm grid over the spawn areas of both SO-101 single-cube
+  manifests (MuJoCo kinematics, 1082 cells), 72 cells of the randomized area (x 0.185 to 0.22 m, y within 0.02 m of the centre
+  line) are already closer than 0.5 mm to the arm at its start pose, 64 of them overlapping it, which no path can change; 9 more
+  come closer than 0.5 mm on the way. On a 10 mm grid (1880 cells) the ViperX 300 S's pick touches the cube in 37 cells at the
+  far sides of its randomized area (y beyond 0.37 m either way).
 - **Scope so far:** one robot, one task, one policy. The SO-101 measurement at 1/600 s is in [BENCHMARK.md](BENCHMARK.md#agreement-between-the-engines).
