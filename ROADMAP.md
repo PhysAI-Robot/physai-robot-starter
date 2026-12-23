@@ -10,11 +10,23 @@ Simulation only for now; no hardware work is planned.
 
 In order:
 
-- [ ] Isaac Sim: pick-and-place parity test against MuJoCo.
-- [ ] Physics agreement on all four engines: the model, free motion, a resting cube and a held cube are measured by `scripts/agreement_report.py`; a sliding probe (a pushed cube), the task-outcome level and the rendered-image level are not.
-- [ ] Push-T on MuJoCo and one other engine.
-- [ ] Push-T on the remaining engines.
-- [ ] Sorting on Newton, Genesis World and Isaac Sim.
+- [ ] SO-101 pick-and-place agreement on all four engines: the scripted pick leaves the cube released and upright on the pad,
+      checked on test seeds that chose no setting.
+- [ ] Each robot's benchmark under both engine defaults and matched settings, and the same choice of settings in
+      `run_sim.py` and `eval_policy.py` (only `scripts/agreement_report.py` has it today).
+- [ ] ViperX 300 S: a core `demo` policy, and its agreement on Genesis World.
+- [ ] Franka Panda arm (seven joints) on all four engines, with its `demo` policy and benchmark.
+- [ ] Sorting and the three-cube stack on Newton, Genesis World and Isaac Sim, with multi-cube scenes where an engine has
+      only single-cube ones.
+- [ ] Rendered-image agreement between the renderers, including that the SO-101's fingertip pads show in no camera image.
+- [ ] A sliding probe (a pushed cube), then Push-T on MuJoCo and one other engine, then on the remaining engines.
+
+`scripts/agreement_report.py` measures the model, free motion, a resting cube and a held cube. The task outcome, sliding
+contact and the rendered image are the levels still open above.
+
+A robot is supported when it runs on all four engines, its `demo` policy passes pick-and-place on each, and
+[BENCHMARK.md](docs/BENCHMARK.md) records its agreement under engine defaults and matched settings, with the engine versions
+and the settings used.
 
 A task joins the framework with its agreement check on every engine ([DECISIONS.md J](docs/DECISIONS.md#j-what-the-framework-guarantees-and-which-tasks-belong-in-it)); a task that only one study needs stays in that study's plugin.
 
@@ -23,12 +35,12 @@ A task joins the framework with its agreement check on every engine ([DECISIONS.
 - [x] SO-101 arm: MuJoCo, Isaac Sim, Newton and Genesis World backends, FK/IK, safety layer.
 - [x] ViperX 300 S arm (a second manipulator, six joints): MuJoCo, Isaac Sim, Newton and Genesis World backends, FK/IK, grasp profile.
 - [x] TurtleBot4: navigation baseline, maintained, no new work.
-- [ ] Franka Panda arm (seven joints) on all four engines, after Push-T.
+- [ ] Franka Panda arm (seven joints) on all four engines (under Next).
 
 ## Simulation engines
 
 - [x] MuJoCo as the default engine.
-- [x] Isaac Sim as an optional peer engine (local RTX GPU, never installed by CI); the pick-and-place parity test against MuJoCo is still open under Next.
+- [x] Isaac Sim as an optional peer engine (local RTX GPU, never installed by CI); the pick-and-place agreement with MuJoCo is still open under Next.
 - [x] Newton as a third engine, and a renderer chosen apart from the physics (`--sim`, `--render`).
 - [x] Genesis World as an optional fourth engine and renderer, for the SO-101 and the ViperX 300 S on single-cube scenes.
 
