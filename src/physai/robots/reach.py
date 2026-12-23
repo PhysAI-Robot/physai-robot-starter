@@ -38,6 +38,13 @@ class GraspProfile:
     # in proportion): the jaws then close sideways, so a put-down cube is not left sitting on
     # the lower jaw, which would drag it off the tower when the gripper backs away.
     place_roll: float = 90.0
+    # Turn the jaws square to the cube's faces on the way to the grasp. An arm whose
+    # top-down IK leaves that turn nearly free needs it: turned a few degrees, the cube's
+    # corner stands out into the path of a jaw.
+    square_jaws: bool = False
+    # Where the pinch point sits in the end-effector site's frame (the kinematics' own
+    # offset), so a plan can tell where the pinch point is from an observed `ee_pose`.
+    pinch_offset: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     def reach_defaults(self, rest_z: float) -> dict[str, float]:
         """The `z`, `hover` and `carry` that `grasp_reach` tests unless told otherwise."""

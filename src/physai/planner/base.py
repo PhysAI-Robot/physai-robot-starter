@@ -148,15 +148,30 @@ def approach_from_orientation(orientation: Quaternion, xy) -> np.ndarray | None:
 
 
 def rise_steps(observation: Observation, pick_xyz, profile: GraspProfile) -> list[Step]:
-    """Straight up from where the gripper is, before any sideways move.
+    """Straight up from where the pinch point is, before any sideways move.
 
     A direct move from the home pose sweeps the jaw through a cube near the base.
     """
     if observation.ee_pose is None:
         return []
-    here = observation.ee_pose.pose.position.as_array()
+    ee = observation.ee_pose.pose
+    here = ee.position.as_array() + ee.orientation.to_matrix() @ profile.pinch_offset
     top = raised(pick_xyz, profile.grasp_dz + profile.hover)[2]
     return [("rise", np.array([here[0], here[1], top]), "", profile.grip_open)]
+
+
+def square_to_axes(xyz) -> tuple[float, float]:
+    """The (tilt, roll) of a top-down gripper at `xyz` whose jaws are square to the base axes.
+
+    The roll of `approach_orientation` is counted from the radial direction, so it takes
+    back the point's azimuth, to the nearest quarter turn.
+    ponytail: a cube is taken to sit square to the axes, as every layout places it; a
+    planner that knows the cube's own yaw would pass it in.
+    """
+    azimuth = np.degrees(np.arctan2(xyz[1], xyz[0]))
+    roll = (azimuth + 45.0) % 90.0 - 45.0
+    # A roll of exactly 0 would read as "no orientation asked" (see `gripper_quat_wxyz`).
+    return 90.0, float(roll) or 1e-6
 
 
 def pick_steps(
@@ -173,12 +188,19 @@ def pick_steps(
     stands in the way (a tower); it raises the lift to at least that.
     """
     grasp = raised(pick_xyz, profile.grasp_dz)
+    square = (square_to_axes(pick_xyz),) if profile.square_jaws else ()
     steps: list[Step] = [
-        ("move_above", raised(grasp, profile.hover), pick_name, profile.grip_open)
+        (
+            "move_above",
+            raised(grasp, profile.hover),
+            pick_name,
+            profile.grip_open,
+            *square,
+        )
     ]
     if profile.open_descent:
-        steps.append(("descend", grasp, pick_name, profile.grip_open))
-    steps.append(("grasp", grasp, pick_name, profile.grip_hold))
+        steps.append(("descend", grasp, pick_name, profile.grip_open, *square))
+    steps.append(("grasp", grasp, pick_name, profile.grip_hold, *square))
     if profile.carry > 0 or transit_z is not None:
         lift = raised(grasp, profile.carry)
         if transit_z is not None:

@@ -43,7 +43,7 @@ from .contracts import (
     so101_training_contract,
 )
 from .jog import resolve_jog
-from .kinematics import ArmKinematics
+from .kinematics import PINCH_OFFSET, ArmKinematics
 from .layout import (
     DEFAULT_CUBE_X_RANGE,
     DEFAULT_CUBE_Y_RANGE,
@@ -69,6 +69,8 @@ SO101_GRASP = GraspProfile(
     open_descent=True,
     place_tilt=0.0,
     place_tilt_min_z=0.05,
+    square_jaws=True,
+    pinch_offset=tuple(float(v) for v in PINCH_OFFSET),
 )
 
 HOME_QPOS = np.array([0.0, -1.05, 1.25, 0.75, 0.0], dtype=np.float64)

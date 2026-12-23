@@ -163,10 +163,19 @@ class PlanRunner(Policy):
         # The command must also have caught up with the IK solution: the pinch point can
         # pass the waypoint while the rate-limited wrist is still turning, and descending
         # then lands a jaw on the cube.
-        reached = (
-            float(np.linalg.norm(pinch_center - target)) < self.pos_tol
-            and self._lag < self.joint_tol
+        # Before a descent onto a cube the jaws were squared to, the command must have
+        # arrived in full: what is left of it is closed sideways on the way down, and the
+        # jaws pass the cube too closely for that.
+        following = self.plan.subgoals[self.index + 1 : self.index + 2]
+        precise = (
+            bool(following)
+            and following[0].skill == "descend"
+            and approach_from_orientation(sg.waypoint.pose.orientation, target[:2])
+            is not None
         )
+        reached = float(
+            np.linalg.norm(pinch_center - target)
+        ) < self.pos_tol and self._lag < (1e-6 if precise else self.joint_tol)
         # A gripper closed on the cube stops short of its command, so "settled" also means
         # "no longer moving".
         still = (

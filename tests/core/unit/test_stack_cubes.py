@@ -120,7 +120,7 @@ def _orientations(plan):
 def test_a_tall_tower_is_put_down_from_the_side_with_the_wrist_turned_in_small_steps():
     plan, p = _plan(("red", "blue", "yellow"))
     tilts = _orientations(plan)
-    assert tilts[0] is None  # the pick is top-down
+    assert np.isclose(tilts[0], 90.0)  # the pick is top-down
     placed = [
         t
         for g, t in zip(plan.subgoals, tilts)

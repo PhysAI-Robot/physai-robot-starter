@@ -133,3 +133,17 @@ def test_retargeting_keeps_the_orientation_of_a_waypoint():
     moved = runner.plan.subgoals[0].waypoint.pose
     assert np.allclose(moved.position.as_array()[:2], [0.25, 0.03])
     assert moved.orientation == approach_orientation(0.0)
+
+
+def test_a_squared_approach_starts_down_only_when_the_command_has_arrived():
+    from physai.planner.base import approach_orientation
+
+    above = SubGoal.from_xyz("move_above", AT, gripper=1.0)
+    above.waypoint.pose.orientation = approach_orientation(90.0, 5.0)
+    runner, _ = _runner(above, SubGoal.from_xyz("descend", AT, gripper=1.0))
+    runner._lag = 0.01  # within joint_tol, which is enough for any other waypoint
+    runner.note_progress(AT, 1.0)
+    assert runner.index == 0
+    runner._lag = 0.0
+    runner.note_progress(AT, 1.0)
+    assert runner.index == 1
