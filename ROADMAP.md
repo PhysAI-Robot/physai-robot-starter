@@ -14,6 +14,8 @@ In order:
       checked on test seeds that chose no setting.
 - [ ] Each robot's benchmark under both engine defaults and matched settings, and the same choice of settings in
       `run_sim.py` and `eval_policy.py` (only `scripts/agreement_report.py` has it today).
+- [ ] One environment architecture for the four engines: what does not depend on an engine (settings, cube and target,
+      gripper) is written once and used by Isaac Sim as well as by the MuJoCo-based environments.
 - [ ] ViperX 300 S: a core `demo` policy, and its agreement on Genesis World.
 - [ ] Franka Panda arm (seven joints) on all four engines, with its `demo` policy and benchmark.
 - [ ] Sorting and the three-cube stack on Newton, Genesis World and Isaac Sim, with multi-cube scenes where an engine has
