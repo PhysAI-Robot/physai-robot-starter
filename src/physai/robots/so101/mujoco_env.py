@@ -71,6 +71,7 @@ SO101_GRASP = GraspProfile(
     place_tilt=0.0,
     place_tilt_min_z=0.05,
     square_jaws=True,
+    back_off=(0.0, 0.0, -0.005),  # away from the fixed jaw
     pinch_offset=tuple(float(v) for v in PINCH_OFFSET),
 )
 

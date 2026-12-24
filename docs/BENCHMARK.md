@@ -135,9 +135,14 @@ and 1 s of rest, by the task's success rule ([DECISIONS.md](DECISIONS.md), J).
 | SO-101 | MuJoCo | Newton | Genesis | Isaac Sim |
 | --- | ---: | ---: | ---: | ---: |
 | Placed | 100/100 | 100/100 | 100/100 | 100/100 |
-| Distance to the pad's centre, median / largest (mm) | 0.43 / 1.44 | 0.80 / 1.45 | 0.42 / 1.01 | 2.47 / 6.29 |
+| Distance to the pad's centre, median / largest (mm) | 0.32 / 1.62 | 0.99 / 1.67 | 0.13 / 0.74 | 2.49 / 6.54 |
 | Tilt, largest (degrees) | 0.00 | 0.00 | 0.02 | 0.00 |
-| Final position against MuJoCo, same seed, median / largest (mm) | reference | 0.81 / 1.11 | 0.63 / 1.39 | 2.34 / 6.47 |
+| Final position against MuJoCo, same seed, median / largest (mm) | reference | 0.85 / 1.21 | 0.37 / 1.21 | 2.29 / 6.82 |
+
+After the release the arm moves 5 mm away from its fixed jaw and then rises. This step was added after a first run on the same
+test seeds, and its size was chosen on seeds 900-999. From the release to the end of the episode the cube then moves at most
+0.004 mm on MuJoCo, Newton and Genesis (0.51 mm without the step). On Isaac Sim it still moves more than 1 mm on 7 seeds
+(7.5 mm at most), about as far as without the step; the cause is not known.
 
 This is the scripted pick on one robot and one fixed target; it says nothing about a learned policy or a camera image. Results
 with each engine's own default settings are not measured.

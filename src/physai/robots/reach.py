@@ -42,6 +42,10 @@ class GraspProfile:
     # top-down IK leaves that turn nearly free needs it: turned a few degrees, the cube's
     # corner stands out into the path of a jaw.
     square_jaws: bool = False
+    # After the release, move this far (m, in the end-effector site's frame; only the
+    # horizontal part is used) before rising: a jaw that stays beside the cube would drag it
+    # on the way up. All zero: rise at once.
+    back_off: tuple[float, float, float] = (0.0, 0.0, 0.0)
     # Where the pinch point sits in the end-effector site's frame (the kinematics' own
     # offset), so a plan can tell where the pinch point is from an observed `ee_pose`.
     pinch_offset: tuple[float, float, float] = (0.0, 0.0, 0.0)

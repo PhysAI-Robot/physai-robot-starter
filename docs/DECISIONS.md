@@ -413,7 +413,8 @@ Goal: a comparison across engines is worth reading only if the episode is the sa
   square to the base axes (every layout sets the cube square to them; a turned cube is not handled), the "rise" is aimed with the
   pinch point, and `PlanRunner` starts that descent only once the joint command has arrived in full. The ViperX 300 S's plan has
   none of the three. After the release `ScriptedPlanner` raises the open gripper back to the place hover, on both arms, so the
-  cube is left standing on its own. Over seeds 900-999, on all four engines and both arms, nothing touches the cube before the grasp and all 100
+  cube is left standing on its own; the SO-101 first moves 5 mm away from its fixed jaw (`GraspProfile.back_off`), which would
+  otherwise brush the cube on the way up. Over seeds 900-999, on all four engines and both arms, nothing touches the cube before the grasp and all 100
   picks lift it (the closest SO-101 approach is 0.61 mm). Read after the whole plan and 1 s of rest, the SO-101 places all
   100 by the rule above on all four engines; the ViperX 300 S places all 100 on Newton and Isaac Sim and 99 on MuJoCo,
   where on one seed the cube tips onto its side as the jaws open (the ViperX was not run on Genesis).

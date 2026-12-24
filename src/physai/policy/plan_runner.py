@@ -99,6 +99,7 @@ class PlanRunner(Policy):
 
         if self._steps == 0:
             self._retarget(self.index)
+            self._back_off(self.index, observation)
         sg = self.plan.subgoals[self.index]
         if sg.gripper is not None:
             self._grip = float(sg.gripper)
@@ -149,6 +150,26 @@ class PlanRunner(Policy):
                 later, waypoint=replace(later.waypoint, pose=pose)
             )
 
+    def _back_off(self, index: int, observation: Observation) -> None:
+        """Turn a `back_off` step's offset into a waypoint, and rise from there."""
+        sg = self.plan.subgoals[index]
+        if sg.offset is None or observation.ee_pose is None:
+            return
+        move = observation.ee_pose.pose.orientation.to_matrix() @ sg.offset
+        move[2] = 0.0
+        # From the release waypoint as it was last moved, not from the measured arm.
+        xy = self.plan.subgoals[index - 1].waypoint.pose.position.as_array() + move
+        for j in range(index, len(self.plan.subgoals)):
+            later = self.plan.subgoals[j]
+            z = later.waypoint.pose.position.as_array()[2]
+            pose = replace(
+                later.waypoint.pose,
+                position=Vector3.from_array(np.array([xy[0], xy[1], z])),
+            )
+            self.plan.subgoals[j] = replace(
+                later, waypoint=replace(later.waypoint, pose=pose)
+            )
+
     def note_progress(self, pinch_center: np.ndarray, gripper_now: float) -> None:
         """Advance the sub-goal cursor. Call once per control tick after `act`.
 
@@ -167,7 +188,8 @@ class PlanRunner(Policy):
         # arrived in full: what is left of it is closed sideways on the way down, and the
         # jaws pass the cube too closely for that.
         following = self.plan.subgoals[self.index + 1 : self.index + 2]
-        precise = (
+        # A back-off is a few millimetres, inside `pos_tol`: it too must arrive in full.
+        precise = sg.skill == "back_off" or (
             bool(following)
             and following[0].skill == "descend"
             and approach_from_orientation(sg.waypoint.pose.orientation, target[:2])
@@ -185,7 +207,7 @@ class PlanRunner(Policy):
         self._last_grip = gripper_now
         grip_ok = sg.gripper is None or abs(gripper_now - sg.gripper) < 0.06 or still
 
-        if sg.skill in ("grasp", "release"):
+        if sg.skill in ("grasp", "release", "back_off"):
             # Closing or opening in mid-air is not a grasp or a release: the pinch
             # point must be at the waypoint too.
             self._settle = self._settle + 1 if grip_ok and reached else 0

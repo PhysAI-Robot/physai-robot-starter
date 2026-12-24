@@ -34,6 +34,9 @@ class SubGoal:
     waypoint: PoseStamped | None = None
     gripper: float | None = None
     rationale: str = ""
+    # "back_off" only: the move from the previous waypoint, in the end-effector's frame,
+    # turned into a world move when the step begins.
+    offset: tuple[float, float, float] | None = None
 
     @classmethod
     def from_xyz(cls, skill: str, xyz, **kw) -> SubGoal:
@@ -331,8 +334,15 @@ class ScriptedPlanner(Planner):
         steps += pick_place_steps(self.pick_xyz, self.place_xyz, profile)
         # Back up over the pad with the jaws still open: a cube is put down once it is let go.
         hover = raised(self.place_xyz, profile.place_hover_dz)
+        back_off = any(profile.back_off)
+        if back_off:
+            release = raised(self.place_xyz, profile.release_dz)
+            steps.append(("back_off", release, "", profile.grip_open))
         steps.append(("move_above", hover, "", profile.grip_open))
-        return plan_from_steps(instruction, steps)
+        plan = plan_from_steps(instruction, steps)
+        if back_off:
+            plan.subgoals[-2].offset = profile.back_off
+        return plan
 
 
 # SortingPlanner (a task-coupled VLM stand-in that parses instruction text)

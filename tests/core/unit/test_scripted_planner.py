@@ -42,8 +42,11 @@ def test_the_so101_profile_descends_open_with_the_wrist_top_down():
         "move_above",
         "move_above",
         "release",
+        "back_off",
         "move_above",
     ]
+    # away from the fixed jaw, before rising
+    assert plan.subgoals[-2].offset == p.back_off
     assert [g.gripper for g in plan.subgoals][:3] == [
         p.grip_open,
         p.grip_open,
